@@ -75,10 +75,23 @@ window.createCase = function createCase(m) {
   profile(bezel,dial,[[.760,.177],[.760,.198,dark],[.761,.201,polish],[.768,.201,black]])
   mesh(glass,new T.CircleGeometry(.760,128),m.glass,0,0,.197)
 
+  const fasteners=[],rack=new T.Group()
   function screw(parent,x,y,z,angle,size=1) {
     const cap=group(parent,x,y,z)
     cap.rotation.z=angle
     cap.scale.setScalar(size)
+    if(parent===rack){
+      const socket=mesh(bezel,new T.CylinderGeometry(.048,.048,.003,24),black,x,y,z+.0001)
+      socket.rotation.x=pi/2
+      const pin=mesh(cap,new T.CylinderGeometry(.023,.02,.164,18),steel,0,0,-.082)
+      pin.rotation.x=pi/2
+      for(let j=0;j<8;j++){
+        const ridge=mesh(cap,new T.TorusGeometry(.022,.0028,4,18),polish,0,0,-.063-.0125*j)
+        ridge.rotation.x=.09
+      }
+      cap.userData.angle=angle
+      fasteners.push(cap)
+    }
     const hex = r=>polygon(r,.005,6)
     profile(cap,circle(36),[
       [hex(.050),0],[hex(.050),.0006,polish],[hex(.045),.0036,dark],
@@ -96,7 +109,7 @@ window.createCase = function createCase(m) {
   }
   for(let i=0;i<8;i++) {
     const a = tau*(i+.5)/8
-    screw(bezel,.876*Math.cos(a),.876*Math.sin(a),.226,a+pi*.5)
+    screw(rack,.876*Math.cos(a),.876*Math.sin(a),.226,a+pi*.5)
   }
 
   // The upper shoulders ramp toward the end links.
@@ -257,5 +270,6 @@ window.createCase = function createCase(m) {
     part.name=name
     window.batch(part)
   }
-  return assembly
+  fasteners.forEach(cap=>{window.batch(cap);bezel.add(cap)})
+  return {...assembly,fasteners}
 }

@@ -148,6 +148,11 @@ window.createCalibre = function createCalibre(m) {
   }
   disk(wheel,0,0,.003,.066,.022,gold)
   spring(wheel,.174,10,.018,blue)
+  for(let k=0;k<24;k++){
+    const a=k*TAU/24
+    const u=point(a,.207)
+    disk(wheel,u.x,u.y,.011,.006,.007,polish,10)
+  }
   batch(wheel)
   const barrel=group(fixed,.3,.292,.022)
   ring(barrel,0,0,0,.226,.028,.042,black)
@@ -206,6 +211,16 @@ window.createCalibre = function createCalibre(m) {
   bridge(.354,-.255,.036,-.365,.047,.05,brush)
   for (const p of [[.455,-.067],[.354,-.255],[.036,-.365]])stone(fixed,...p,.064,.028)
   for (const p of [[.644,.047],[.199,-.589],[.55,-.313]])screw(fixed,...p,.064,.029)
+  // Chamfered bridge highlights and a double track along the balance.
+  for (let i=0;i<72;i++){
+    const angle=i*TAU/72
+    const p=point(angle,.69)
+    rail(fixed,p.x,p.y,.091,i%6===0?.024:.01,.0025,.002,steel,angle)
+  }
+  for(const side of [-1,1]){
+    rail(cock,side*.165,side*.049,.010,.204,.004,.002,polish,side>0?.08:-.08)
+    ring(cock,.316*side,0,.01,.044,.003,.003,dark)
+  }
   disk(fixed,0,0,.066,.078,.028,black)
   disk(fixed,0,0,.087,.053,.031,gold)
   // Reverse side and counterweighted winding rotor.
@@ -311,13 +326,13 @@ window.createCalibre = function createCalibre(m) {
   disk(sweep,0,0,.002,.029,.002,black)
   disk(sweep,0,0,.003,.015,.001,gold)
   batch(sweep)
-  function tick(seconds) {
+  function tick(seconds,throwAngle=0) {
     const t=seconds
     hour.rotation.z=Math.PI/2-TAU*(10+9/60+t/3600)/12
     minute.rotation.z=Math.PI/2-TAU*(9+t/60)/60
     sweep.rotation.z=Math.PI/2-TAU*(35+t)/60
     wheel.rotation.z=2.75*Math.sin(t*TAU*3)
-    rotor.rotation.z=.56*Math.sin(.85*t)+.16*Math.sin(1.65*t)-.24
+    rotor.rotation.z=.56*Math.sin(.85*t)+.16*Math.sin(1.65*t)-.24+throwAngle
     for(const {rotor,rate} of wheels)rotor.rotation.z=t*rate
   }
   tick(0)

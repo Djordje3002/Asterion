@@ -105,17 +105,24 @@ window.createStudio = function(canvas) {
   }
   const outer={...m}
   for(const k of ['steel','polish','brush'])outer[k]=m[k].clone()
-  const {body,bracelet,glass,bezel,rear}=createCase(outer)
+  const {body,bracelet,glass,bezel,rear,fasteners}=createCase(outer)
   const {movement,dial,tick}=createCalibre(m)
   rig.add(body,bracelet,glass,bezel,rear,movement,dial)
+  const sweepLight={value:0}
   // Bring out the satin reflections without clipping the edges of the bridges.
   for(const mat of new Set([...Object.values(m),...Object.values(outer)])){
     if(mat===m.glass || mat===m.lume)continue
     mat.onBeforeCompile=shader=>{
+      shader.uniforms.sweepLight=sweepLight
+      shader.fragmentShader='uniform float sweepLight;\n'+shader.fragmentShader
       shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>', `
-        float rolloff = .63 + .24 * sin(-3.5*vViewPosition.x + 1.45*vViewPosition.y + .3);
+        float xy = -vViewPosition.x + .39*vViewPosition.y;
+        float reflection = exp(-pow(abs(xy-sweepLight)*5.7,2.));
+        float rolloff = .66 + .28 * sin(4.25*xy + .3) + reflection * .45;
+        outgoingLight += vec3(.18,.20,.24) * reflection * (.14+abs(normal.y)*.86);
+        outgoingLight *= 1.0 + .065 * sin(210.*xy+sin(332.*vViewPosition.x));
         float peak = max(outgoingLight.r, max(outgoingLight.g,outgoingLight.b));
-        outgoingLight *= rolloff / (1. + rolloff * peak * .67);
+        outgoingLight *= rolloff / (1. + rolloff * peak * .56);
         #include <opaque_fragment>
       `)
     }
@@ -149,11 +156,11 @@ window.createStudio = function(canvas) {
       for(int i=0;i<4;i++) {
         vec2 delta=vec2(cos(float(i)*1.5708),sin(float(i)*1.5708))*pixel;
         float dz=texture2D(depth,st+delta).r-z;
-        edge=max(edge,abs(dz)*260.+abs(l-lum(st+delta))*2.9);
+        edge=max(edge,abs(dz)*260.+abs(l-lum(st+delta))*3.7);
         float occ=z-texture2D(depth,st+delta*4.).r;
         ao+=smoothstep(.00015,.0012,occ)*(1.-smoothstep(.004,.035,occ));
       }
-      col=pow(col,vec3(1.135))*(1.-.17*ao);
+      col=pow(col,vec3(1.15))*(1.-.17*ao);
       if(st.x<cut && draft>.0) {
         float hatch=sin((gl_FragCoord.x+gl_FragCoord.y)*.96);
         float ink=.06+(.12+.105*hatch)*(1.-l)+smoothstep(.13,1.,edge)*.84;
@@ -165,7 +172,7 @@ window.createStudio = function(canvas) {
           vec2 dir=vec2(cos(float(j)*2.4),sin(float(j)*2.4));
           glow+=texture2D(frame,st+dir*pixel*(2.+float(j)*1.2)).rgb;
         }
-        col+=night*glow*.042;
+        col+=night*glow*.061;
       }
       gl_FragColor=vec4(col,c.a);
       #include <colorspace_fragment>
@@ -180,25 +187,44 @@ window.createStudio = function(canvas) {
     target.setSize(canvas.width,canvas.height)
     uniforms.pixel.value.set(1/canvas.width,1/canvas.height)
   }
-  function draw({x,y,r,rx,ry,rz,open,isolate,night,cut,draft,time,finish}){
-    tick(time)
+  function draw({x,y,r,rx,ry,rz,open,isolate,night,cut,draft,time,finish,backs,zoom,flash,spin,release}){
+    tick(time,spin)
+    rig.rotation.set(rx,ry,rz,'YXZ')
+    // Track the moving balance in local coordinates through the macro shot.
+    const centre=new T.Vector3(-.312,-.283,.028).applyQuaternion(rig.quaternion)
+    x-=r*centre.x*zoom
+    y+=r*centre.y*zoom
     camera.left=-x/r;camera.right=(width-x)/r
     camera.top=y/r;camera.bottom=(y-height)/r
     camera.updateProjectionMatrix()
-    rig.rotation.set(rx,ry,rz,'YXZ')
-    // Separate each physical module along the common shaft.
-    for(const [part,distance] of [[glass,1.78],[bezel,1.19],[dial,.48],[body,-.68],[rear,-1.38],[bracelet,-.68]]){
-      part.position.z=distance*(open+isolate*9)
-      part.visible=isolate<.995 && !(part===bracelet && open>.97)
-      if(part===bracelet) part.position.z-=open*5.5
+    const smooth=x=>{const t=Math.min(1,Math.max(0,x));return t*t*(3-2*t)}
+    // Lift the front and rear assemblies in sequence. The bracelet follows
+    // the case while each screw turns about its own local shaft.
+    for(const [part,distance,delay] of [[glass,1.88,0],[bezel,1.21,.02],[dial,.54,.14],
+      [body,-.79,.07],[rear,-1.32,.12],[bracelet,-.79,.07]]){
+      const sign=Math.sign(distance)
+      part.position.z=distance*smooth((open-delay)/(1-delay))+sign*isolate*8
+      part.visible=isolate<.998
+      if(part===bracelet){
+        part.position.z-=backs*7
+        part.visible=part.visible&&backs<.995
+      }
     }
+    fasteners.forEach((cap,i)=>{
+      const p=smooth((release-i*.047)/.66)
+      cap.rotation.z=cap.userData.angle+p*Math.PI*4
+      cap.position.z=.226+p*(.92+.075*Math.cos(i*1.7))
+    })
+    bezel.rotation.z=.065*open
+    m.glass.opacity=.038+open*.115
     const shade=finish
     for(const [i,k] of ['steel','polish','brush'].entries()){
       outer[k].color.copy(finishes[0][i]).lerp(finishes[1][i],Math.min(shade,1)).lerp(finishes[2][i],Math.max(0,shade-1))
       outer[k].color.lerp(finishes[2][i],night)
     }
-    scene.environmentIntensity=1.04-night*.82
-    scene.environmentRotation.y=.1+.08*Math.sin(time*.45)+ry*.22
+    scene.environmentIntensity=1.04-night*.835
+    scene.environmentRotation.y=.12+.21*Math.sin(time*.61)+ry*.32
+    sweepLight.value=flash
     key.intensity=1.85-night*1.42
     m.lume.emissive.setRGB(.22*night,.98*night,.76*night)
     uniforms.cut.value=cut/width

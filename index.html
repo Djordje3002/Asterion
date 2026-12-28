@@ -8,21 +8,21 @@
 <meta name="description" content="Slide from blueprint to steel, separate the Arc One and step inside Asterion’s openworked mechanical watch. An interactive 3D design study.">
 <link rel="icon" href="mark.svg">
 <link rel="preload" href="anton.woff" as="font" type="font/woff" crossorigin>
-<link rel="stylesheet" href="style.css?v=2">
+<link rel="stylesheet" href="style.css?v=3">
 <script defer src="three.min.js"></script>
-<script defer src="case.js"></script>
-<script defer src="calibre.js"></script>
-<script defer src="studio.js?v=2"></script>
-<script defer src="app.js?v=2"></script>
+<script defer src="case.js?v=3"></script>
+<script defer src="calibre.js?v=3"></script>
+<script defer src="studio.js?v=3"></script>
+<script defer src="app.js?v=3"></script>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="arrow" viewBox="0 0 24 24"><path d="M2 12H21M12 3l9 9-9 9" stroke="currentColor" stroke-width="1.6" fill="none"/></symbol></svg>
-<div class="anchors" aria-hidden="true"><div id="atelier"></div><div id="openwork"></div><div id="assembly"></div><div id="calibre"></div><div id="rotor"></div><div id="night"></div><div id="finishes"></div></div>
+<div class="anchors" aria-hidden="true"><div id="atelier"></div><div id="openwork"></div><div id="assembly"></div><div id="calibre"></div><div id="pulse"></div><div id="rotor"></div><div id="night"></div><div id="finishes"></div></div>
 <main>
 <header>
 <button id="brand" data-go="0" aria-label="Asterion home"><svg viewBox="0 0 54 48" fill="currentColor"><path d="M27 1 53 47H42L27 19 12 47H1ZM27 30 36 47H18Z"/></svg>Asterion</button>
-<nav aria-label="Sections"><button data-go="0" aria-current="true">Atelier</button><button data-go="3">Movement</button><button data-go="6">Finishes</button></nav>
-<button id="index" aria-haspopup="dialog">Index <span></span></button>
+<nav aria-label="Sections"><button data-go="0" aria-current="true">Atelier</button><button data-go="3">Movement</button><button data-go="7">Finishes</button></nav>
+<div class="headTools"><button id="tour" aria-label="Play tour"><i></i><span>Play tour</span></button><button id="index" aria-label="Index" aria-haspopup="dialog">Index <span></span></button></div><div id="filmBar"></div>
 </header>
 <div id="stage">
 <div class="grid"></div>
@@ -30,12 +30,16 @@
 <svg viewBox="-250 -250 500 500" fill="none" stroke="currentColor">
 <circle r="209"/><circle r="231" stroke-dasharray="2 5"/><path d="M0 -270V270M-270 0H270"/>
 <g id="ticks"></g></svg></div>
+<div id="ghost" aria-hidden="true">Assembly</div>
+<div class="footprint"></div>
 <canvas id="watch" role="img" aria-label="Asterion Arc One skeleton wristwatch"></canvas>
 <i class="cross"></i><i class="cross"></i><i class="cross"></i><i class="cross"></i>
 <div id="handle"><input type="range" aria-label="Blueprint reveal" min="0" max="100" value="50"><span aria-hidden="true"><svg viewBox="0 0 30 18"><path d="M10 4L5 9l5 5m10-10 5 5-5 5" fill="none" stroke="white" stroke-width="1.7"/></svg></span></div>
+<div id="ruler" aria-hidden="true"><b>CASE DIAMETER &nbsp; / &nbsp; 41 MM</b></div>
 <div id="copy">
 <div class="eyebrow"><b></b><span>Openworked automatic</span></div>
 <h1 aria-live="polite"><span>Arc</span> <span>One</span></h1>
+<div id="beat" hidden aria-hidden="true"><svg viewBox="0 0 240 34"><path d="M0 19H16l4-6 5 10 5-22 5 31 6-13H76l4-6 5 10 5-22 5 31 6-13H136l4-6 5 10 5-22 5 31 6-13H196l4-6 5 10 5-22 5 31 6-13H240"/></svg></div>
 <button id="action" class="solid"><span>Explore the watch</span><svg><use href="#arrow"/></svg></button>
 <div class="metals" hidden><div><button aria-label="Steel" aria-pressed="true" title="Steel"></button><button aria-label="Rose gold" aria-pressed="false" title="Rose gold"></button><button aria-label="Onyx" aria-pressed="false" title="Onyx"></button></div><output>Steel</output></div>
 </div>

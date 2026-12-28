@@ -106,3 +106,59 @@ h1{font-size:min(15.4vw,8.85dvh);margin:.24em 0;line-height:1.02;display:flex;ga
 #stage{min-height:0}
 #handle span svg{pointer-events:none}
 #handle input:focus-visible{outline-offset:1px}
+
+/* Projection controls and the measuring plate */
+.headTools,#tour{display:flex;align-items:center}
+.headTools{gap:2.1vw}
+#tour{gap:.85em;background:var(--ink);color:var(--bg);padding:.92em 1.3em;font:600 clamp(11px,.86vw,16px) var(--mono);letter-spacing:.055em;text-transform:uppercase}
+#tour i{width:0;height:0;border-left:.73em solid;border-top:.43em solid transparent;border-bottom:.43em solid transparent;transition:scale .25s}
+#tour:hover i{scale:1.22}
+#tour.running i{width:.7em;height:.8em;border:2px solid;border-block:0}
+#filmBar{position:absolute;inset:auto 0 -1px;height:2px;background:#f55236;transform-origin:left;transform:scaleX(0)}
+#ghost{position:absolute;top:2%;width:100%;text-align:center;color:var(--accent);font:400 min(19vw,33dvh)/1 Anton,sans-serif;text-transform:uppercase;letter-spacing:.02em;opacity:0;pointer-events:none}
+#ruler{position:absolute;left:50%;bottom:6.4%;width:56%;translate:-50%;border-bottom:1px solid var(--accent);color:var(--accent);text-align:center;pointer-events:none;opacity:0}
+#ruler b{display:block;margin-bottom:8px;font:600 clamp(9px,.8vw,15px) var(--mono);letter-spacing:.1em}
+#ruler:before,#ruler:after{position:absolute;content:'';bottom:-8px;border-left:1px solid;height:15px;rotate:28deg}
+#ruler:before{left:0}#ruler:after{right:0}
+#beat{width:min(17vw,230px);margin:0 0 2vw;overflow:hidden}
+#beat svg{width:125%;height:auto;stroke:var(--accent);fill:none;stroke-width:1.5}
+.footprint{position:absolute;top:91%;width:var(--shadow);left:var(--cx);height:6.5%;background:radial-gradient(ellipse,#08163342,transparent 69%);translate:-50%;filter:blur(8px);opacity:0}
+#copy{transform-origin:left center}
+#guide{pointer-events:none}
+#guide path{stroke-width:.875}
+#watch{outline:0}
+h1{line-height:1.035;font-size:min(15.4vw,23dvh);letter-spacing:.002em}
+h1 span{transform-origin:0 50%}
+#stage[data-scene="2"] h1 span+span{margin-left:.14em}
+#stage[data-scene="2"] h1{display:flex;width:max-content;font-size:min(7.4vw,11dvh);margin:.25em 0 .37em;transform-origin:0 50%}
+#stage[data-scene="4"] h1{font-size:min(15vw,19dvh);margin:.155em 0}
+#stage[data-scene="5"] #copy{left:auto;right:1vw;width:33vw}
+#stage[data-scene="2"] #copy{top:auto;bottom:11%;translate:none;left:.6vw}
+#stage[data-scene="2"] .solid{gap:1em}
+#stage[data-scene="2"] #guide{visibility:hidden}
+#stage[data-scene="0"] h1{font-size:min(16.5vw,25dvh);line-height:1.01}
+#stage[data-scene="7"] .metals output{display:none}
+#stage[data-scene="7"] .metals>div{margin-bottom:6px;gap:20px}
+@media(max-width:760px),(max-aspect-ratio:9/10){
+  .headTools{gap:4vw}#index{font-size:0}#index span{width:22px}
+  #tour{padding:10px 12px;gap:.7em;font-size:10px}
+  #stage[data-scene] #copy{left:1vw;top:4.8%;bottom:auto;translate:none;right:1vw;width:auto}
+  #stage[data-scene] h1{font-size:min(16vw,9dvh);margin:.24em 0;gap:.16em}
+  #stage[data-scene="2"] h1 span+span{margin:0}
+  #ghost{top:34%;font-size:18vw}
+  #ruler{bottom:7.8%;width:82%}
+  #beat{display:none}
+  .progress{left:45%;gap:3px}.progress button{width:3.7vw}
+  .hint{bottom:2.5%}
+}
+@media(max-height:520px) and (orientation:landscape){
+  #stage[data-scene] #copy{top:50%;translate:0 -50%;width:34vw}
+  #stage[data-scene="5"] #copy{left:auto;right:1vw}
+  #stage[data-scene="2"] #copy{top:auto;bottom:8%;translate:none}
+  #stage[data-scene] h1{font-size:18.2dvh;margin:.17em 0}
+  #stage[data-scene="2"] h1{font-size:9dvh}
+  #ghost{top:2%;font-size:16vw}
+  #beat{display:none}#tour{padding:8px}
+}
+@media(max-width:355px){#brand{font-size:12px}#tour{padding:9px 8px;font-size:9px}}
+@media(prefers-reduced-motion:reduce){#tour{display:none}}

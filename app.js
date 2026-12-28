@@ -6,13 +6,14 @@ const dialog=$('dialog'), action=$('#action'), reduced=matchMedia('(prefers-redu
 const anchors=all('.anchors div'), swatches=all('.metals button'), pi=Math.PI
 const chapters=[
   // name, line one, line two, eyebrow, action, paper, ink, accent, size, orientation XYZ
-  ['Blueprint','Arc','One','Openworked automatic','Explore the watch','f4f4ef','0d172f','1646c1',.291,.012,-.09,-.14],
+  ['Blueprint','Arc','One','Openworked automatic','Explore the watch','f4f4ef','0d172f','1646c1',.359,.026,-.12,-.112],
   ['Openwork','Open','Heart','The balance wheel','Separate the case','153fb4','ffffff','cfddff',.634,-.09,-.12,.15],
-  ['Assembly','In','Layers','Exploded assembly','Isolate movement','e2e6eb','0b132b','1742b5',.281,-.38,1.03,-.18],
-  ['Calibre','Cal.','A01','Automatic movement','Turn it over','1039aa','ffffff','cadcff',.525,.05,.02,.04],
-  ['Winding rotor','Self','Winding','Oscillating weight','Switch off lights','f3efe5','18191c','a55728',.524,.33,pi+.33,-.22],
-  ['Luminescence','After','Dark','Luminous inlays','Change finish','090f1c','ffffff','71ffda',.279,-.05,2*pi+.38,.16],
-  ['Finishes','Your','Arc','Choose a finish','Replay','e7e6e1','111a2e','1847b9',.276,-.035,2*pi-.48,-.23]
+  ['Assembly','41','mm','Case study','Isolate movement','f2f1ec','0b132b','1742b5',.211,.325,1.125,-.19],
+  ['Calibre','Cal.','A01','Automatic movement','Follow the balance','1039aa','ffffff','cadcff',.525,.05,.02,.04],
+  ['Balance','3','Hz','Balance frequency','Turn it over','111c38','ffffff','ebba81',1.32,-.21,-.22,.18],
+  ['Winding rotor','Self','Winding','Oscillating weight','Switch off lights','1238a1','ffffff','c4d6ff',.536,.14,pi+.15,-.27],
+  ['Luminescence','After','Dark','Luminous inlays','Change finish','090f1c','ffffff','71ffda',.332,-.053,2*pi+.43,.08],
+  ['Finishes','Rose','Gold','Choose a finish','Replay','e7e6e1','111a2e','1847b9',.276,-.035,2*pi-.21,-.08]
 ]
 const clamp=(n,a=0,b=1)=>Math.max(a,Math.min(n,b))
 const ease=n=>{const t=clamp(n);return t*t*(3-2*t)}
@@ -20,19 +21,52 @@ const lerp=(a,b,t)=>a+(b-a)*t
 const color=(a,b,t)=>'rgb('+[0,2,4].map(i=>Math.round(lerp(parseInt(a.slice(i,i+2),16),parseInt(b.slice(i,i+2),16),t))).join(',')+')'
 const num=i=>'0'+(i+1)
 let w,h,step,narrow,index=-1,time=0,pose=0,last=0,frame=0,paused=reduced.matches
-let drag=null, yaw=0, pitch=0, tx=0,ty=0, lookX=0,lookY=0,finish=0,tint=0, studio
-let destination=null
+let drag=null, yaw=0, pitch=0, tx=0,ty=0, lookX=0,lookY=0,finish=1,tint=1, studio
+const tour=$('#tour'),stage=$('#stage'),copy=$('#copy')
+let destination=null, journey=null, playing=false, cursor=0, intro=reduced.matches?4:0
+let userSplit=false, colorMotion=1, prevFinish=1
+const setPlay=on=>{
+  playing=on
+  tour.classList.toggle('running',on)
+  tour.setAttribute('aria-label',on?'Stop tour':'Play tour')
+  $('#tour span').textContent=on?'Stop tour':'Play tour'
+  if(!on)$('#filmBar').style.transform='scaleX(0)'
+}
 function navigate(n){
-  const i=(n+7)%7
-  if(dialog.open)dialog.close()
+  const i=(n+chapters.length)%chapters.length
+  if(dialog.open) dialog.close()
+  setPlay(false)
+  intro=4
+  resetAngle()
   destination=i
-  yaw=pitch=0
-  anchors[i].scrollIntoView({behavior:reduced.matches?'instant':'smooth'})
+  journey={from:pose,to:i,elapsed:0,duration:1.32+Math.min(2.4,Math.max(0,Math.abs(pose-i)-1)*.49)}
+  anchors[i].scrollIntoView({behavior:'instant'})
+  request()
+}
+function interrupt(){
+  if(playing){
+    anchors[Math.round(pose)].scrollIntoView({behavior:'instant'})
+    setPlay(false)
+  }
+  destination=null
+  journey=null
+  intro=4
+}
+tour.onclick=()=>{
+  if(playing){interrupt();return}
+  setPause(false)
+  journey=destination=null
+  cursor=intro=pose=0
+  userSplit=false
+  chooseMetal(1,false)
+  resetAngle()
+  anchors[0].scrollIntoView({behavior:'instant'})
+  setPlay(true)
   request()
 }
 const advance=dir=>navigate((destination??index)+dir)
 for(const b of all('[data-go]')) b.onclick=()=>navigate(+b.dataset.go)
-for(let i=0;i<7;i++){
+for(let i=0;i<chapters.length;i++){
   const label=chapters[i][0]
   const b=document.createElement('button')
   b.title=label
@@ -45,12 +79,13 @@ for(let i=0;i<7;i++){
   $('#chapters').append(entry)
 }
 const stops=all('.progress button'), entries=all('#chapters button')
-$('#index').onclick=()=>dialog.showModal()
+$('#index').onclick=()=>{interrupt();dialog.showModal()}
 $('.top button').onclick=()=>dialog.close()
 dialog.onclick=e=>{const b=dialog.getBoundingClientRect();if(e.target===dialog&&(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom))dialog.close()}
 const pauseButton=$('#pause')
 function setPause(val){
   paused=val
+  if(val)interrupt()
   pauseButton.textContent=paused?'Resume animation':'Pause animation'
   request()
 }
@@ -58,12 +93,18 @@ pauseButton.onclick=()=>{setPause(!paused);dialog.close()}
 reduced.onchange=()=>setPause(reduced.matches)
 all('.buttons button').forEach((b,i)=>b.onclick=()=>advance(i?1:-1))
 action.onclick=()=>advance(1)
-swatches.forEach((b,i)=>b.onclick=()=>{
+const metals=[['Brushed','Steel','254695'],['Rose','Gold','a35532'],['Black','Onyx','3b4454']]
+function chooseMetal(i,motion=true){
+  prevFinish=tint
   finish=i
+  colorMotion=motion&&!reduced.matches&&!paused?0:1
+  if(colorMotion===1)tint=i
   swatches.forEach((s,j)=>s.setAttribute('aria-pressed',j===i))
-  $('output').textContent=b.title
+  $('output').textContent=swatches[i].title
+  if(index===7)display(7)
   request()
-})
+}
+swatches.forEach((b,i)=>b.onclick=()=>{interrupt();chooseMetal(i)})
 window.addEventListener('keydown',e=>{
   if(e.defaultPrevented||e.altKey||e.ctrlKey||e.metaKey||dialog.open||e.target===input)return
   const dir={ArrowRight:1,ArrowLeft:-1,ArrowUp:-1,ArrowDown:1}[e.key]
@@ -74,32 +115,35 @@ function fit(){
   const title=$('h1')
   title.style.transform='none'
   const width=Math.max(...all('h1 span').map(b=>b.offsetWidth))
-  const scale=narrow?Math.min(1,w*.86/title.offsetWidth):Math.min(1,w*.338/width)
+  const scale=narrow?Math.min(1,w*.86/title.offsetWidth):Math.min(1,w*(index===5?.316:.338)/width)
   title.style.transform='scaleX('+scale+')'
 }
 function display(i){
   index=i
-  const [name,first,second,eyebrow,cta]=chapters[i]
+  stage.dataset.scene=i
+  const [name,first,second,eyebrow,cta]=i===7
+    ? ['Finishes',...metals[finish].slice(0,2),'Choose a finish','Replay']:chapters[i]
   $('h1 span').textContent=first
   $('h1 span+span').textContent=second
   $('.eyebrow span').textContent=eyebrow
   $('.fig strong').textContent='Fig. '+num(i)
   $('.fig span').textContent=name
   $('.hint label').textContent=i?'Drag to rotate':'Drag to reveal'
-  $('.metals').hidden=i!==6
-  action.hidden=i===6
+  $('.metals').hidden=i!==7
+  $('#beat').hidden=i!==4
+  action.hidden=i===7
   $('#action span').textContent=cta
-  handle.hidden=i!==0
+  handle.hidden=i!==0&&i!==2
   canvas.setAttribute('aria-label','Arc One — '+name)
   titleCurrent(stops,i)
   titleCurrent(entries,i)
-  titleCurrent(all('nav button'),i<2?0:i<5?1:2)
+  titleCurrent(all('nav button'),i<2?0:i<6?1:2)
   fit()
   if(!reduced.matches){
     for(const [j,el] of all('.eyebrow,h1 span,#action,.metals,.fig').entries()){
       el.getAnimations().forEach(a=>a.cancel())
-      el.animate([{opacity:0,translate:'0 .29em'},{opacity:1,translate:'0 0'}],
-        {duration:490,delay:j*32,fill:'backwards',easing:'cubic-bezier(.2,.8,.16,1)'})
+      el.animate([{opacity:0,translate:'0 .55em',clipPath:'inset(0 0 96% 0)'},{opacity:1,translate:'0 0',clipPath:'inset(0 -4% -12% -4%)'}],
+        {duration:620,delay:j*56,fill:'backwards',easing:'cubic-bezier(.2,.8,.16,1)'})
     }
   }
 }
@@ -113,6 +157,8 @@ function resize(){
 function resetAngle(){drag=null;tx=ty=yaw=pitch=0}
 canvas.onpointerdown=e=>{
   if(!e.isPrimary)return
+  if(playing)interrupt()
+  intro=4
   canvas.setPointerCapture(e.pointerId)
   drag={x:e.clientX,y:e.clientY,yaw,pitch,id:e.pointerId}
 }
@@ -128,86 +174,161 @@ canvas.onpointermove=e=>{
 canvas.onlostpointercapture=()=>drag=null
 canvas.onpointerleave=()=>{tx=ty=0;request()}
 canvas.ondblclick=()=>{resetAngle();request()}
-input.oninput=request
+input.oninput=()=>{interrupt();userSplit=true;request()}
 const grip=$('#handle span')
 function slide(e){
   const box=handle.getBoundingClientRect()
   input.value=clamp((e.clientX-box.left)/box.width)*100
   request()
 }
-grip.onpointerdown=e=>{grip.setPointerCapture(e.pointerId);slide(e)}
+grip.onpointerdown=e=>{interrupt();userSplit=true;grip.setPointerCapture(e.pointerId);slide(e)}
 grip.onpointermove=e=>{if(grip.hasPointerCapture(e.pointerId))slide(e)}
 function request(){if(studio&&!frame&&!document.hidden)frame=requestAnimationFrame(render)}
-let prevScroll=0, idle
 window.addEventListener('scroll',()=>{
-  if(Math.abs(scrollY-prevScroll)>1){resetAngle();prevScroll=scrollY}
-  clearTimeout(idle)
-  idle=setTimeout(()=>{destination=null},160)
-  request()
+  if(!journey&&!playing) {
+    if(Math.abs(scrollY/step-pose)>.01){
+      if(scrollY>0)intro=4
+      resetAngle()
+    }
+    request()
+  }
 },{passive:true})
-window.addEventListener('wheel',()=>destination=null,{passive:true})
+window.addEventListener('wheel',interrupt,{passive:true})
+window.addEventListener('touchstart',e=>{if(!e.target.closest('button'))interrupt()},{passive:true})
 window.addEventListener('resize',resize)
 document.addEventListener('visibilitychange',request)
 document.fonts.ready.then(()=>{fit();request()})
+// Each beat has a hold and a travel time. Manual and automatic playback
+// use the same poses, including the moving pivot for the balance detail.
+const beats=[[3.5,1.6],[1.4,1.95],[2.4,1.65],[1.2,1.6],[1.5,2.3],[1.6,2.05],[1.7,1.8]]
+const finalStart=beats.reduce((sum,[hold,travel])=>sum+hold+travel,0)
+const duration=finalStart+5.4
+function play(dt){
+  cursor+=dt
+  $('#filmBar').style.transform='scaleX('+clamp(cursor/duration)+')'
+  let n=cursor
+  for(let i=0;i<beats.length;i++){
+    const [hold,travel]=beats[i]
+    if(n<hold+travel)return i+clamp((n-hold)/travel)
+    n-=hold+travel
+  }
+  const next=n<1.4?1:n<3.4?2:0
+  if(finish!==next)chooseMetal(next)
+  if(cursor>=duration){
+    setPlay(false)
+    anchors[7].scrollIntoView({behavior:'instant'})
+  }
+  return 7
+}
 function render(now){
   frame=0
-  const dt=Math.min(.08,(now-last)/1000);last=now
-  const target=clamp(scrollY/step,0,6)
-  if(destination===target)destination=null
-  const smoothing=1-Math.exp(-dt*10)
-  if(!paused)time+=dt
-  pose=reduced.matches?Math.round(target):lerp(pose,target,smoothing)
-  if(Math.abs(target-pose)<.001)pose=target
-  lookX=lerp(lookX,tx,smoothing);lookY=lerp(lookY,ty,smoothing)
-  tint=lerp(tint,finish,reduced.matches?1:smoothing)
-  if(Math.abs(tint-finish)<.005)tint=finish
+  const dt=Math.min(.075,(now-last)/1000);last=now
+  const target=clamp(scrollY/step,0,7)
+  const smoothing=1-Math.exp(-dt*7.6)
+  if(!paused){time+=dt;intro=Math.min(4,intro+dt)}
+  if(reduced.matches){pose=Math.round(target);journey=destination=null}
+  else if(playing)pose=play(dt)
+  else if(journey){
+    journey.elapsed+=dt
+    const t=clamp(journey.elapsed/journey.duration)
+    pose=lerp(journey.from,journey.to,t)
+    if(t===1)journey=destination=null
+  }else{
+    // Limit speed during fling scrolling. The parts stay legible between stops.
+    const delta=target-pose
+    pose+=clamp(delta*smoothing,-dt*1.48,dt*1.48)
+    if(Math.abs(delta)<.002)pose=target
+  }
+  lookX=lerp(lookX,playing?0:tx,smoothing);lookY=lerp(lookY,playing?0:ty,smoothing)
+  colorMotion=clamp(colorMotion+dt/1.35)
+  tint=lerp(prevFinish,finish,ease((colorMotion-.17)*1.6))
   if(Math.round(pose)!==index)display(Math.round(pose))
-  const k=Math.min(5,Math.floor(pose)), t=ease(pose-k),a=chapters[k],b=chapters[k+1]
+  const k=Math.min(6,Math.floor(pose)),phase=pose-k,t=ease(phase),a=chapters[k],b=chapters[k+1]
   const mix=i=>lerp(a[i],b[i],t)
-  for(const [i,key] of ['--bg','--ink','--accent'].entries())css.setProperty(key,color(a[5+i],b[5+i],t))
-  const open=ease(pose-1)*(1-ease(pose-4))
-  const isolate=ease((pose-2)*2.4)*(1-ease((pose-4)*2.2))
-  const night=ease(pose-4)*(1-ease(pose-5))
-  const draft=1-ease(pose*1.8)
-  const hero=1-ease(pose)
-  const large=ease(pose)*(1-ease(pose-1))
-  const explosion=ease(pose-1)*(1-ease(pose-2))
-  const finale=ease(pose-5), bare=ease(pose-2)*(1-ease(pose-4))
-  const x=w*(narrow ? .5-.102*finale+.072*night : .692+large*.051-.043*finale+.026*night)
-  const y=h*(narrow ? .634+large*.043 : .5)
+  const strength=i=>1-ease(Math.abs(pose-i))
+  const hero=strength(0),large=strength(1),explosion=strength(2),bare=strength(3)
+  const zoom=strength(4),rotor=strength(5),night=strength(6),finale=strength(7)
+  const traveling=Math.sin(t*pi)
+  const ink=phase<.5?a:b
+  css.setProperty('--bg',color(a[5],b[5],ease((phase-.22)/.56)))
+  css.setProperty('--ink','#'+ink[6])
+  css.setProperty('--accent','#'+(index===7?metals[finish][2]:ink[7]))
+  copy.style.opacity=1-ease((traveling-.56)/.42)
+  const open=ease((pose-1.1)/.87)*(1-ease((pose-4.24)/.7))
+  const release=ease((pose-1)/.74)*(1-ease((pose-4.39)/.58))
+  const isolate=ease((pose-2.04)/.49)*(1-ease((pose-4.36)/.38))
+  const backs=ease((pose-2)/.49)*(1-ease((pose-5.3)/.36))
+  const enter=hero*(1-ease(intro/2.45))
+  const flare=Math.sin(pi*ease(colorMotion))*finale
+  const x=w*(narrow ? .5-.064*finale+.058*night+.04*explosion :
+    .693+large*.051-.122*explosion-.415*rotor-.017*finale+.037*night)
+  const y=h*(narrow ? .627+large*.052 : .5-.016*explosion)
   const size=narrow
-    ? Math.min(h*(.628-.15*large),w*(1.17-.29*explosion-.12*bare-.115*finale))
-    : Math.min(h,w*(.71-.207*large-.215*explosion-.115*bare-.105*finale))
-  canvas.style.maskImage=narrow?'linear-gradient(to bottom,transparent '+(26*large)+'%,black '+(36*large)+'%)':'none'
-  $('.hint').style.opacity=1-large
-  const r=size*mix(8)
-  const span=Math.min(size*.75,w*.88)
-  const cut=x+(input.valueAsNumber/100-.5)*span
-  const identity=pose<.5
-  const docX=x-$('#stage').offsetLeft
-  $('#stage').style.setProperty('--cx',docX+'px')
-  $('#stage').style.setProperty('--cy',y+'px')
-  $('#guide').style.width=$('#guide').style.height=(size*(.83+.12*(1-hero)))+'px'
-  $('#guide').style.opacity=.13+.23*hero
-  $('#guide').style.rotate=(pose*39)+'deg'
+    ? Math.min(h*(.614-.128*large-.092*hero-.068*night),w*(1.15-.41*explosion-.115*bare-.305*rotor-.042*finale-.084*hero))
+    : Math.min(h,w*(.693-.192*large-.162*bare-.25*rotor-.128*finale+.033*explosion))
+  const r=size*mix(8)*(1+.15*enter-.16*flare-.24*traveling*(k===4||k===5?1:0))
+  const cutaway=narrow?large+rotor+zoom:zoom
+  if(cutaway>.001){
+    const angle=narrow?'bottom':'right'
+    canvas.style.maskImage='linear-gradient(to '+angle+',transparent '+(cutaway*(narrow?26:34))+'%,black '+(cutaway*(narrow?36:48))+'%)'
+  }else canvas.style.maskImage='none'
+  $('.hint').style.opacity=clamp(1-large-rotor-zoom-explosion)
+  const guide=$('#guide')
+  stage.style.setProperty('--cx',x-stage.offsetLeft+'px')
+  stage.style.setProperty('--cy',y+'px')
+  guide.style.width=guide.style.height=(size*(1.005+.105*bare))+'px'
+  guide.style.opacity=(.14+.31*hero+.22*finale)*(1-zoom)
+  guide.style.rotate=(pose*67+enter*95+time*1.1)+'deg'
+  guide.style.scale=1+.21*traveling
+  const shadow=$('.footprint')
+  shadow.style.opacity=bare+explosion*.74+finale*.62
+  shadow.style.setProperty('--shadow',Math.min(w*.7,r*(1.55+explosion*3))+'px')
+  $('#ghost').style.opacity=.095*explosion
+  $('#ghost').style.transform='translateX('+((pose-2)*18)+'%)'
+  $('#ruler').style.opacity=explosion
+  $('#ruler').style.scale=explosion+' 1'
+  $('#beat svg').style.translate=(-20*((time*3)%1))+'% 0'
+  const span=explosion>.5?Math.min(w*.76,7*r):Math.min(size*.88,w*.9)
+  if(!userSplit){
+    let value=76-71*ease((intro-.23)/1.76)+39*ease((intro-2)/1.45)
+    if(index===2)value=playing?lerp(75,16,ease((cursor-8.15)/2.75)):41
+    input.value=Math.round(value)
+  }
+  const split=input.valueAsNumber
+  const cut=x+(split/100-.5)*span
+  const height=Math.min(h*.91,size*(index===2?1.2:1))
   handle.style.width=span+'px'
-  handle.style.height=(size*.898)+'px'
-  handle.style.setProperty('--rule',(size*.908-16)+'px')
-  handle.style.setProperty('--split',input.value+'%')
+  handle.style.height=height+'px'
+  handle.style.setProperty('--rule',(height-15)+'px')
+  handle.style.setProperty('--split',split+'%')
+  const draft=ease((hero+explosion-.42)/.52)
   handle.style.opacity=draft
-  const tilt=identity?.5:1
-  studio.draw({x,y,r,rx:mix(9)+pitch+lookY*tilt,ry:mix(10)+yaw+lookX*tilt+.042*Math.sin(time*.76),
-    rz:mix(11)+.027*Math.sin(time*.55),open,isolate,night,cut,draft,time,finish:tint*ease(pose-5)})
-  if(!paused||(!reduced.matches&&Math.abs(target-pose)>.001)||finish!==tint)request()
+  let turn=mix(10)
+  if(k===2)turn=lerp(a[10],b[10],ease((phase-.32)/.68))
+  if(k===4)turn=lerp(a[10],b[10],ease((phase-.04)/.91))
+  if(k===5)turn=lerp(a[10],b[10],ease(phase))
+  // The first pass uncovers the steel. At rest, the automatic watch rocks
+  // slightly under the softboxes. Dragging takes over the same axes.
+  const rocking=drag||reduced.matches?0:Math.sin(time*.92)
+  const orbit=-flare*(narrow?.35:.7)
+  const rx=mix(9)+pitch+lookY*.62+.26*enter+.045*rocking+.16*traveling
+  const ry=turn+yaw+lookX-.91*enter+orbit+rocking*(.076+.085*bare+.09*finale)
+  const rz=mix(11)-.29*enter+.044*Math.sin(time*.62)+traveling*.12
+  const spin=pi*2*ease((pose-4)/1.52)
+  const flash=flare>.01?lerp(-1.6,1.6,colorMotion):1.62*Math.sin(time*1.26+pose*2)
+  studio.draw({x,y,r,rx,ry,rz,open,isolate,backs,release,night,zoom,cut,draft,time,finish:tint*finale,flash,spin})
+  if(!paused||journey||playing||colorMotion<1||(!reduced.matches&&Math.abs(target-pose)>.001))request()
 }
 try{
   studio=createStudio(canvas)
   resize()
-  pose=clamp(scrollY/step,0,6)
+  pose=clamp(scrollY/step,0,7)
+  if(pose>.1)intro=4
+  chooseMetal(1,false)
   setPause(paused)
 }catch(error){
   console.error(error)
   $('.hint').textContent='Enable WebGL 2 to view the watch'
-  handle.hidden=true
+  handle.hidden=tour.hidden=true
 }
 })()
