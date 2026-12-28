@@ -1,0 +1,203 @@
+'use strict'
+// Merge only rigid subassemblies. Keep the pivots of gears, hands and rotor.
+window.batch = function batch(root) {
+  const T = THREE, chunks = new Map()
+  root.updateWorldMatrix(true,true)
+  const inverse = root.matrixWorld.clone().invert()
+  root.traverse(mesh => {
+    if (!mesh.isMesh) return
+    const transform = new T.Matrix4().multiplyMatrices(inverse,mesh.matrixWorld)
+    const geo = mesh.geometry.clone().applyMatrix4(transform)
+    const groups = Array.isArray(mesh.material) ? geo.groups : [{start:0,count:geo.index?.count ?? geo.attributes.position.count}]
+    for (const {start,count,materialIndex} of groups) {
+      const m = Array.isArray(mesh.material) ? mesh.material[materialIndex] : mesh.material
+      if(!chunks.has(m)) chunks.set(m,{pos:[],norm:[],tex:[],idx:[]})
+      const {pos,norm,tex,idx}=chunks.get(m), map = new Map()
+      const {position:p,normal:n,uv}=geo.attributes
+      for (let i=start;i<start+count;i++) {
+        const j=geo.index ? geo.index.array[i]:i
+        if(!map.has(j)){
+          map.set(j,pos.length/3)
+          pos.push(p.getX(j),p.getY(j),p.getZ(j))
+          norm.push(n.getX(j),n.getY(j),n.getZ(j))
+          tex.push(uv?.getX(j)??0,uv?.getY(j)??0)
+        }
+        idx.push(map.get(j))
+      }
+    }
+  })
+  root.clear()
+  for(const [material,{pos,norm,tex,idx}] of chunks){
+    const g=new T.BufferGeometry()
+    for (const [key,data,size] of [['position',pos,3],['normal',norm,3],['uv',tex,2]])
+      g.setAttribute(key,new T.Float32BufferAttribute(data,size))
+    g.setIndex(idx)
+    root.add(new T.Mesh(g,material))
+  }
+  return root
+}
+
+window.createStudio = function(canvas) {
+  const T=THREE, scene=new T.Scene(), rig=new T.Group()
+  const renderer=new T.WebGLRenderer({canvas,alpha:true,powerPreference:'high-performance'})
+  renderer.setClearColor(0,0)
+  const camera=new T.OrthographicCamera(-1,1,1,-1,.1,24)
+  camera.position.set(0,0,10)
+  scene.add(rig)
+
+  // High dynamic range light tent with strip lights and negative fill.
+  const envData=new Uint16Array(512*256*4)
+  const boxes=[
+    [-.61,.25,.78,.23,.66,3.9], [.58,.68,.45,.44,.28,5.2],
+    [.83,-.27,.49,.12,.5,2.9], [-.04,-.82,.56,.64,.19,2.1],
+    [-.21,.03,.98,.13,.8,1.18], [.05,.96,-.3,.83,.25,3.4],
+    [-.64,.15,-.78,.21,.7,4.1], [.6,-.44,-.66,.52,.28,2.7]
+  ].map(([x,y,z,w,h,l])=>{
+    const n=new T.Vector3(x,y,z).normalize()
+    const u=new T.Vector3(n.z,0,-n.x).normalize()
+    return {n,u,v:new T.Vector3().crossVectors(n,u),w,h,l}
+  })
+  const ray=new T.Vector3()
+  for(let y=0;y<256;y++)for(let x=0;x<512;x++){
+    const lon=(x/256-1)*Math.PI,lat=(y/256-.5)*Math.PI
+    ray.set(Math.cos(lon)*Math.cos(lat),Math.sin(lat),Math.sin(lon)*Math.cos(lat))
+    let light=.025+.13*Math.max(0,ray.y)
+    for (const {n,u,v,w,h,l} of boxes){
+      const d=n.dot(ray), a=u.dot(ray), b=v.dot(ray)
+      if(d>0 && Math.abs(a)<w*d && Math.abs(b)<h*d)light+=l*(.67+.33*a/(w*d))
+    }
+    const offset=(y*512+x)*4
+    const tint=ray.x*.055
+    for(const [i,c] of [light*(1-tint),light,light*(1.05+tint),1].entries())
+      envData[offset+i]=T.DataUtils.toHalfFloat(c)
+  }
+  const env=new T.DataTexture(envData,512,256,T.RGBAFormat,T.HalfFloatType)
+  env.mapping=T.EquirectangularReflectionMapping
+  env.needsUpdate=true
+  scene.environment=env
+  const key=new T.DirectionalLight(0xfff7ec,2.4)
+  key.position.set(-3,4,5)
+  scene.add(key)
+  const plate=new Uint8Array(512*512*4)
+  for(let i=0;i<512;i++){
+    const line=Math.random()*45
+    for(let j=0;j<512;j++){
+      const v=202+line+Math.random()*8
+      plate.set([v,v,v,255],(512*j+i)*4)
+    }
+  }
+  const lines=new T.DataTexture(plate,512,512)
+  lines.wrapS=lines.wrapT=T.RepeatWrapping
+  lines.generateMipmaps=true
+  lines.minFilter=T.LinearMipmapLinearFilter
+  lines.magFilter=T.LinearFilter
+  lines.needsUpdate=true
+  function metal(color,roughness,metalness=.96,opts={}){
+    return new T.MeshStandardMaterial({color,roughness,metalness,side:T.DoubleSide,...opts})
+  }
+  const m={
+    steel:metal(0xc7cbd2,.32), polish:metal(0xf4f4f3,.135),
+    brush:metal(0xe2e1df,.38,.87,{map:lines,bumpMap:lines,bumpScale:.0015}),
+    dark:metal(0x505258,.3), black:metal(0x1d2027,.32,.66),
+    gold:metal(0xf4b475,.245,.85), blue:metal(0x182d52,.27,.68),
+    glass:metal(0xacc6db,.16,.35,{opacity:.057,transparent:true,depthWrite:false,side:T.FrontSide}),
+    ruby:metal(0xb10e43,.16,.28), lume:metal(0xf8f4dd,.43,.06)
+  }
+  const outer={...m}
+  for(const k of ['steel','polish','brush'])outer[k]=m[k].clone()
+  const {body,bracelet,glass,bezel,rear}=createCase(outer)
+  const {movement,dial,tick}=createCalibre(m)
+  rig.add(body,bracelet,glass,bezel,rear,movement,dial)
+  const finishes=[[0xc7cbd2,0xf4f4f3,0xe2e1df],[0xe29873,0xffccb1,0xffbb91],[0x272832,0x757984,0x363846]].map(p=>p.map(c=>new T.Color(c)))
+
+  // Capture colour and depth together. The drafting shader traces edges on the
+  // same model, so even a spinning wheel lines up exactly across the divider.
+  const target=new T.WebGLRenderTarget(1,1,{samples:Math.min(innerWidth < 800 ? 2:4,renderer.capabilities.maxSamples),depthTexture:new T.DepthTexture(1,1)})
+  const pass=new T.Scene(), flat=new T.OrthographicCamera(-1,1,1,-1,0,1)
+  const uniforms={frame:{value:target.texture},depth:{value:target.depthTexture},
+    pixel:{value:new T.Vector2()},cut:{value:.68},night:{value:0},draft:{value:1}}
+  pass.add(new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
+    uniforms, transparent:true, depthTest:false,depthWrite:false,
+    vertexShader:'varying vec2 st; void main(){st=uv;gl_Position=vec4(position.xy,0.,1.);}',
+    fragmentShader:`
+    varying vec2 st;
+    uniform sampler2D frame,depth;
+    uniform float cut,night,draft;
+    uniform vec2 pixel;
+    float lum(vec2 p) {
+      return dot(texture2D(frame,p).rgb,vec3(.28,.55,.17));
+    }
+    void main(){
+      vec4 c=texture2D(frame,st);
+      if(c.a<.01)discard;
+      vec3 col=c.rgb/c.a;
+      float l=lum(st);
+      float z=texture2D(depth,st).r;
+      float edge=0., ao=0.;
+      for(int i=0;i<4;i++) {
+        vec2 delta=vec2(cos(float(i)*1.5708),sin(float(i)*1.5708))*pixel;
+        float dz=texture2D(depth,st+delta).r-z;
+        edge=max(edge,abs(dz)*260.+abs(l-lum(st+delta))*2.9);
+        float occ=z-texture2D(depth,st+delta*4.).r;
+        ao+=smoothstep(.00015,.0012,occ)*(1.-smoothstep(.004,.035,occ));
+      }
+      col=pow(col,vec3(1.06))*(1.-.126*ao);
+      if(st.x<cut && draft>.0) {
+        float hatch=sin((gl_FragCoord.x+gl_FragCoord.y)*.96);
+        float ink=.06+(.12+.105*hatch)*(1.-l)+smoothstep(.13,1.,edge)*.84;
+        col=mix(col,mix(vec3(.96,.972,1.),vec3(.006,.043,.33),ink),draft);
+      }
+      if(night>.0){
+        vec3 glow=vec3(0.);
+        for(int j=0;j<10;j++){
+          vec2 dir=vec2(cos(float(j)*2.4),sin(float(j)*2.4));
+          glow+=texture2D(frame,st+dir*pixel*(2.+float(j)*1.2)).rgb;
+        }
+        col+=night*glow*.042;
+      }
+      gl_FragColor=vec4(col,c.a);
+      #include <colorspace_fragment>
+    }`
+  })))
+  let width,height
+  function resize(){
+    width=canvas.clientWidth
+    height=canvas.clientHeight
+    renderer.setPixelRatio(Math.min(devicePixelRatio,2,Math.sqrt((innerWidth < 800 ? 1450000:2600000)/(width*height))))
+    renderer.setSize(width,height,false)
+    target.setSize(canvas.width,canvas.height)
+    uniforms.pixel.value.set(1/canvas.width,1/canvas.height)
+  }
+  function draw({x,y,r,rx,ry,rz,open,isolate,night,cut,draft,time,finish}){
+    tick(time)
+    camera.left=-x/r;camera.right=(width-x)/r
+    camera.top=y/r;camera.bottom=(y-height)/r
+    camera.updateProjectionMatrix()
+    rig.rotation.set(rx,ry,rz,'YXZ')
+    // Separate each physical module along the common shaft.
+    for(const [part,distance] of [[glass,1.78],[bezel,1.19],[dial,.48],[body,-.68],[rear,-1.38],[bracelet,-.68]]){
+      part.position.z=distance*(open+isolate*9)
+      part.visible=isolate<.995 && !(part===bracelet && open>.97)
+      if(part===bracelet) part.position.z-=open*5.5
+    }
+    const shade=finish
+    for(const [i,k] of ['steel','polish','brush'].entries()){
+      outer[k].color.copy(finishes[0][i]).lerp(finishes[1][i],Math.min(shade,1)).lerp(finishes[2][i],Math.max(0,shade-1))
+      outer[k].color.lerp(finishes[2][i],night)
+    }
+    scene.environmentIntensity=1-night*.875
+    scene.environmentRotation.y=.1+.08*Math.sin(time*.45)+ry*.22
+    key.intensity=2.4-night*2.15
+    m.lume.emissive.setRGB(.22*night,.98*night,.76*night)
+    uniforms.cut.value=cut/width
+    uniforms.draft.value=draft
+    uniforms.night.value=night
+    renderer.setRenderTarget(target)
+    renderer.render(scene,camera)
+    renderer.setRenderTarget(null)
+    renderer.render(pass,flat)
+  }
+  resize()
+  return {resize,draw}
+}
+
