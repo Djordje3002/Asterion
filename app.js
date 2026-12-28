@@ -12,16 +12,37 @@ const chapters=[
   ['Calibre','Cal.','A01','Automatic movement','Follow the balance','1039aa','ffffff','cadcff',.525,.05,.02,.04],
   ['Balance','3','Hz','Balance frequency','Turn it over','111c38','ffffff','ebba81',1.32,-.21,-.22,.18],
   ['Winding rotor','Self','Winding','Oscillating weight','Switch off lights','1238a1','ffffff','c4d6ff',.536,.14,pi+.15,-.27],
-  ['Luminescence','After','Dark','Luminous inlays','Change finish','090f1c','ffffff','71ffda',.332,-.053,2*pi+.43,.08],
+  ['Luminescence','After','Dark','Luminous inlays','See night vision','090f1c','ffffff','71ffda',.332,-.053,2*pi+.43,.08],
+  ['Night vision','Night','Vision','Photoluminescent dial','Inspect crown','020710','e7f5f8','69ffca',.631,.05,2*pi-.035,-.014],
+  ['Crown','Fine','Cut','Fluted winding crown','Change finish','19191c','fff9ef','e7b486',1.78,-.31,2*pi-1.12,-.26],
   ['Finishes','Rose','Gold','Choose a finish','Replay','e7e6e1','111a2e','1847b9',.276,-.035,2*pi-.21,-.08]
 ]
 const clamp=(n,a=0,b=1)=>Math.max(a,Math.min(n,b))
 const ease=n=>{const t=clamp(n);return t*t*(3-2*t)}
 const lerp=(a,b,t)=>a+(b-a)*t
 const color=(a,b,t)=>'rgb('+[0,2,4].map(i=>Math.round(lerp(parseInt(a.slice(i,i+2),16),parseInt(b.slice(i,i+2),16),t))).join(',')+')'
-const num=i=>'0'+(i+1)
+const num=i=>String(i+1).padStart(2,'0')
 let w,h,step,narrow,index=-1,time=0,pose=0,last=0,frame=0,paused=reduced.matches
 let drag=null, yaw=0, pitch=0, tx=0,ty=0, lookX=0,lookY=0,finish=1,tint=1, studio
+let flow=0,pan=0,tilt=0,offsetX=0,windStart=0,windStep=0,wound=0,windProgress=1,hue=0
+const lastScene=chapters.length-1
+const pigments=['69ffca','60d3ff','ffab42']
+const lights=all('.lumens button'),wind=$('#wind')
+function setPigment(i){
+  hue=i
+  lights.forEach((b,j)=>b.setAttribute('aria-pressed',i===j))
+  request()
+}
+lights.forEach((b,i)=>b.onclick=()=>{interrupt();setPigment(i)})
+function turnCrown(){
+  if(windProgress<1)return
+  windStart=wound
+  windStep=300
+  windProgress=paused||reduced.matches?1:0
+  if(windProgress===1)wound+=300
+  request()
+}
+wind.onclick=()=>{interrupt();turnCrown()}
 const tour=$('#tour'),stage=$('#stage'),copy=$('#copy')
 let destination=null, journey=null, playing=false, cursor=0, intro=reduced.matches?4:0
 let userSplit=false, colorMotion=1, prevFinish=1
@@ -36,27 +57,30 @@ function navigate(n){
   const i=(n+chapters.length)%chapters.length
   if(dialog.open) dialog.close()
   setPlay(false)
-  intro=4
   resetAngle()
+  flow=0
   destination=i
   journey={from:pose,to:i,elapsed:0,duration:1.32+Math.min(2.4,Math.max(0,Math.abs(pose-i)-1)*.49)}
   anchors[i].scrollIntoView({behavior:'instant'})
   request()
 }
-function interrupt(){
+function interrupt(endIntro=true){
   if(playing){
     anchors[Math.round(pose)].scrollIntoView({behavior:'instant'})
     setPlay(false)
   }
   destination=null
   journey=null
-  intro=4
+  if(endIntro)intro=4
+  request()
 }
 tour.onclick=()=>{
   if(playing){interrupt();return}
   setPause(false)
   journey=destination=null
-  cursor=intro=pose=0
+  cursor=intro=pose=flow=wound=windStart=windStep=0
+  windProgress=1
+  setPigment(0)
   userSplit=false
   chooseMetal(1,false)
   resetAngle()
@@ -101,7 +125,7 @@ function chooseMetal(i,motion=true){
   if(colorMotion===1)tint=i
   swatches.forEach((s,j)=>s.setAttribute('aria-pressed',j===i))
   $('output').textContent=swatches[i].title
-  if(index===7)display(7)
+  if(index===lastScene)display(lastScene)
   request()
 }
 swatches.forEach((b,i)=>b.onclick=()=>{interrupt();chooseMetal(i)})
@@ -121,29 +145,31 @@ function fit(){
 function display(i){
   index=i
   stage.dataset.scene=i
-  const [name,first,second,eyebrow,cta]=i===7
+  const [name,first,second,eyebrow,cta]=i===lastScene
     ? ['Finishes',...metals[finish].slice(0,2),'Choose a finish','Replay']:chapters[i]
   $('h1 span').textContent=first
   $('h1 span+span').textContent=second
   $('.eyebrow span').textContent=eyebrow
   $('.fig strong').textContent='Fig. '+num(i)
   $('.fig span').textContent=name
-  $('.hint label').textContent=i?'Drag to rotate':'Drag to reveal'
-  $('.metals').hidden=i!==7
+  $('.hint label').textContent=i&&i!==2?'Drag to rotate':'Drag to reveal'
+  $('.metals').hidden=i!==lastScene
+  $('.lumens').hidden=i!==7
+  wind.hidden=i!==8
   $('#beat').hidden=i!==4
-  action.hidden=i===7
+  action.hidden=i===lastScene
   $('#action span').textContent=cta
   handle.hidden=i!==0&&i!==2
   canvas.setAttribute('aria-label','Arc One — '+name)
   titleCurrent(stops,i)
   titleCurrent(entries,i)
-  titleCurrent(all('nav button'),i<2?0:i<6?1:2)
+  titleCurrent(all('nav button'),i<2?0:i<7?1:2)
   fit()
   if(!reduced.matches){
-    for(const [j,el] of all('.eyebrow,h1 span,#action,.metals,.fig').entries()){
+    for(const [j,el] of all('.eyebrow,h1 span,#action,.metals,.lumens,#wind,.fig').entries()){
       el.getAnimations().forEach(a=>a.cancel())
       el.animate([{opacity:0,translate:'0 .55em',clipPath:'inset(0 0 96% 0)'},{opacity:1,translate:'0 0',clipPath:'inset(0 -4% -12% -4%)'}],
-        {duration:620,delay:j*56,fill:'backwards',easing:'cubic-bezier(.2,.8,.16,1)'})
+        {duration:480,delay:j*29,fill:'backwards',easing:'cubic-bezier(.2,.8,.16,1)'})
     }
   }
 }
@@ -151,10 +177,16 @@ function titleCurrent(items,n){items.forEach((b,i)=>i===n?b.setAttribute('aria-c
 function resize(){
   w=canvas.clientWidth;h=canvas.clientHeight;step=anchors[1].offsetTop
   narrow=matchMedia('(max-width:760px),(max-aspect-ratio:9/10)').matches&&!matchMedia('(max-height:520px) and (orientation:landscape)').matches
+  offsetX=stage.offsetLeft
   studio?.resize()
   fit();request()
 }
 function resetAngle(){drag=null;tx=ty=yaw=pitch=0}
+function syncUserRotation(dt){
+  const amount=drag||paused?1:1-Math.exp(-dt*9)
+  pan=lerp(pan,yaw,amount)
+  tilt=lerp(tilt,pitch,amount)
+}
 canvas.onpointerdown=e=>{
   if(!e.isPrimary)return
   if(playing)interrupt()
@@ -187,21 +219,21 @@ function request(){if(studio&&!frame&&!document.hidden)frame=requestAnimationFra
 window.addEventListener('scroll',()=>{
   if(!journey&&!playing) {
     if(Math.abs(scrollY/step-pose)>.01){
-      if(scrollY>0)intro=4
       resetAngle()
     }
     request()
   }
 },{passive:true})
-window.addEventListener('wheel',interrupt,{passive:true})
-window.addEventListener('touchstart',e=>{if(!e.target.closest('button'))interrupt()},{passive:true})
+window.addEventListener('wheel',e=>{if(!e.ctrlKey&&!dialog.open)interrupt(false)},{passive:true})
+window.addEventListener('touchstart',e=>{if(!e.target.closest('button'))interrupt(false)},{passive:true})
 window.addEventListener('resize',resize)
 document.addEventListener('visibilitychange',request)
 document.fonts.ready.then(()=>{fit();request()})
 // Each beat has a hold and a travel time. Manual and automatic playback
 // use the same poses, including the moving pivot for the balance detail.
-const beats=[[3.5,1.6],[1.4,1.95],[2.4,1.65],[1.2,1.6],[1.5,2.3],[1.6,2.05],[1.7,1.8]]
+const beats=[[3.5,1.6],[1.4,1.95],[2.4,1.65],[1.2,1.6],[1.5,2.3],[1.6,2.05],[1.9,1.6],[2.6,2.2],[2.6,1.9]]
 const finalStart=beats.reduce((sum,[hold,travel])=>sum+hold+travel,0)
+const lumeStart=finalStart-beats[8][0]-beats[8][1]-beats[7][0]-beats[7][1]
 const duration=finalStart+5.4
 function play(dt){
   cursor+=dt
@@ -216,17 +248,17 @@ function play(dt){
   if(finish!==next)chooseMetal(next)
   if(cursor>=duration){
     setPlay(false)
-    anchors[7].scrollIntoView({behavior:'instant'})
+    anchors[lastScene].scrollIntoView({behavior:'instant'})
   }
-  return 7
+  return lastScene
 }
 function render(now){
   frame=0
   const dt=Math.min(.075,(now-last)/1000);last=now
-  const target=clamp(scrollY/step,0,7)
+  const target=clamp(scrollY/step,0,lastScene)
   const smoothing=1-Math.exp(-dt*7.6)
   if(!paused){time+=dt;intro=Math.min(4,intro+dt)}
-  if(reduced.matches){pose=Math.round(target);journey=destination=null}
+  if(reduced.matches){pose=Math.round(target);flow=0;journey=destination=null}
   else if(playing)pose=play(dt)
   else if(journey){
     journey.elapsed+=dt
@@ -234,50 +266,68 @@ function render(now){
     pose=lerp(journey.from,journey.to,t)
     if(t===1)journey=destination=null
   }else{
-    // Limit speed during fling scrolling. The parts stay legible between stops.
-    const delta=target-pose
-    pose+=clamp(delta*smoothing,-dt*1.48,dt*1.48)
-    if(Math.abs(delta)<.002)pose=target
+    // Exact critically damped step. Preserve velocity across wheel events and
+    // touch inertia, even if the browser snaps to a new anchor mid-flight.
+    const omega=4.25
+    const error=clamp(pose-target,-1.04,1.04)
+    const force=flow+omega*error
+    const decay=Math.exp(-omega*dt)
+    pose=clamp(pose+(error+force*dt)*decay-error,0,lastScene)
+    flow=(flow-omega*force*dt)*decay
+    if(Math.abs(target-pose)<.001&&Math.abs(flow)<.01){pose=target;flow=0}
   }
+  syncUserRotation(dt)
   lookX=lerp(lookX,playing?0:tx,smoothing);lookY=lerp(lookY,playing?0:ty,smoothing)
   colorMotion=clamp(colorMotion+dt/1.35)
   tint=lerp(prevFinish,finish,ease((colorMotion-.17)*1.6))
-  if(Math.round(pose)!==index)display(Math.round(pose))
-  const k=Math.min(6,Math.floor(pose)),phase=pose-k,t=ease(phase),a=chapters[k],b=chapters[k+1]
+  if(Math.round(pose)!==index){
+    display(Math.round(pose))
+  }
+  if(playing&&index===7){
+    const pigment=cursor<lumeStart+.85?0:cursor<lumeStart+1.8?1:2
+    if(hue!==pigment)setPigment(pigment)
+  }
+  if(playing&&index===8&&windStep===0&&cursor>=lumeStart+beats[7][0]+beats[7][1])turnCrown()
+  windProgress=clamp(windProgress+dt/1.9)
+  wound=windStart+windStep*ease((windProgress-.18)/.64)
+  const winding=ease(windProgress/.19)*(1-ease((windProgress-.81)/.19))
+  if(index===8)$('#wind svg').style.rotate=(wound*1.2)+'deg'
+  const k=Math.min(lastScene-1,Math.floor(pose)),phase=pose-k,t=ease(phase),a=chapters[k],b=chapters[k+1]
   const mix=i=>lerp(a[i],b[i],t)
   const strength=i=>1-ease(Math.abs(pose-i))
   const hero=strength(0),large=strength(1),explosion=strength(2),bare=strength(3)
-  const zoom=strength(4),rotor=strength(5),night=strength(6),finale=strength(7)
+  const zoom=strength(4),rotor=strength(5),vision=strength(7),detail=strength(8),finale=strength(9)
+  const night=strength(6)+vision
   const traveling=Math.sin(t*pi)
   const ink=phase<.5?a:b
   css.setProperty('--bg',color(a[5],b[5],ease((phase-.22)/.56)))
   css.setProperty('--ink','#'+ink[6])
-  css.setProperty('--accent','#'+(index===7?metals[finish][2]:ink[7]))
-  copy.style.opacity=1-ease((traveling-.56)/.42)
+  css.setProperty('--accent','#'+(index===lastScene?metals[finish][2]:index===7?pigments[hue]:ink[7]))
+  copy.style.opacity=1-ease((traveling-.65)/.35)
   const open=ease((pose-1.1)/.87)*(1-ease((pose-4.24)/.7))
   const release=ease((pose-1)/.74)*(1-ease((pose-4.39)/.58))
   const isolate=ease((pose-2.04)/.49)*(1-ease((pose-4.36)/.38))
   const backs=ease((pose-2)/.49)*(1-ease((pose-5.3)/.36))
   const enter=hero*(1-ease(intro/2.45))
   const flare=Math.sin(pi*ease(colorMotion))*finale
-  const x=w*(narrow ? .5-.064*finale+.058*night+.04*explosion :
-    .693+large*.051-.122*explosion-.415*rotor-.017*finale+.037*night)
+  const x=w*(narrow ? .5-.064*finale+.058*(night-vision)+.04*explosion :
+    .693+large*.051-.122*explosion-.415*rotor-.017*finale+.037*(night-vision)+.035*detail)
   const y=h*(narrow ? .627+large*.052 : .5-.016*explosion)
   const size=narrow
-    ? Math.min(h*(.614-.128*large-.092*hero-.068*night),w*(1.15-.41*explosion-.115*bare-.305*rotor-.042*finale-.084*hero))
+    ? Math.min(h*(.614-.128*large-.092*hero-.068*night-.085*detail),w*(1.15-.41*explosion-.115*bare-.305*rotor-.042*finale-.084*hero))
     : Math.min(h,w*(.693-.192*large-.162*bare-.25*rotor-.128*finale+.033*explosion))
   const r=size*mix(8)*(1+.15*enter-.16*flare-.24*traveling*(k===4||k===5?1:0))
-  const cutaway=narrow?large+rotor+zoom:zoom
+  const cutaway=narrow?large+rotor+zoom+vision+detail:zoom+vision+detail
   if(cutaway>.001){
     const angle=narrow?'bottom':'right'
     canvas.style.maskImage='linear-gradient(to '+angle+',transparent '+(cutaway*(narrow?26:34))+'%,black '+(cutaway*(narrow?36:48))+'%)'
   }else canvas.style.maskImage='none'
-  $('.hint').style.opacity=clamp(1-large-rotor-zoom-explosion)
+  $('.hint').style.opacity=clamp(1-large-rotor-zoom-explosion-vision-detail)
   const guide=$('#guide')
-  stage.style.setProperty('--cx',x-stage.offsetLeft+'px')
+  stage.style.setProperty('--cx',x-offsetX+'px')
   stage.style.setProperty('--cy',y+'px')
   guide.style.width=guide.style.height=(size*(1.005+.105*bare))+'px'
-  guide.style.opacity=(.14+.31*hero+.22*finale)*(1-zoom)
+  guide.style.opacity=(.14+.31*hero+.22*finale)*(1-zoom-detail-vision)
   guide.style.rotate=(pose*67+enter*95+time*1.1)+'deg'
   guide.style.scale=1+.21*traveling
   const shadow=$('.footprint')
@@ -311,18 +361,18 @@ function render(now){
   // slightly under the softboxes. Dragging takes over the same axes.
   const rocking=drag||reduced.matches?0:Math.sin(time*.92)
   const orbit=-flare*(narrow?.35:.7)
-  const rx=mix(9)+pitch+lookY*.62+.26*enter+.045*rocking+.16*traveling
-  const ry=turn+yaw+lookX-.91*enter+orbit+rocking*(.076+.085*bare+.09*finale)
+  const rx=mix(9)+tilt+lookY*.62+.26*enter+.045*rocking+.16*traveling
+  const ry=turn+pan+lookX-.91*enter+orbit+rocking*(.076+.085*bare+.09*finale+.054*detail)
   const rz=mix(11)-.29*enter+.044*Math.sin(time*.62)+traveling*.12
   const spin=pi*2*ease((pose-4)/1.52)
   const flash=flare>.01?lerp(-1.6,1.6,colorMotion):1.62*Math.sin(time*1.26+pose*2)
-  studio.draw({x,y,r,rx,ry,rz,open,isolate,backs,release,night,zoom,cut,draft,time,finish:tint*finale,flash,spin})
-  if(!paused||journey||playing||colorMotion<1||(!reduced.matches&&Math.abs(target-pose)>.001))request()
+  studio.draw({x,y,r,rx,ry,rz,open,isolate,backs,release,night,zoom,cut,draft,time,finish:tint*finale,flash,spin,vision,detail,wound,winding,hue})
+  if(!paused||journey||playing||colorMotion<1||windProgress<1||(!reduced.matches&&Math.abs(target-pose)>.001))request()
 }
 try{
   studio=createStudio(canvas)
   resize()
-  pose=clamp(scrollY/step,0,7)
+  pose=clamp(scrollY/step,0,lastScene)
   if(pose>.1)intro=4
   chooseMetal(1,false)
   setPause(paused)

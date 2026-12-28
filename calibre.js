@@ -67,9 +67,11 @@ window.createCalibre = function createCalibre(m) {
   function stone(g,x,y,z,r=.03) {
     disk(g,x,y,z,r*1.32,.005,black)
     disk(g,x,y,z+.004,r*1.18,.006,gold)
-    const jewel = new T.CylinderGeometry(.63*r,r,.008,12).rotateX(Math.PI/2)
+    ring(g,x,y,z+.007,r*1.15,r*.145,.003,polish,24)
+    const jewel = new T.LatheGeometry([[.22,.003],[.96,.003],[1,.009],[.71,.015],[.53,.016],[.23,.014],[.22,.003]]
+      .map(([p,h])=>new T.Vector2(r*p,h-.011)),24).rotateX(Math.PI/2)
     part(g,jewel,ruby,x,y,z+.011)
-    disk(g,x,y,z+.015,r*.32,.004,dark,12)
+    disk(g,x,y,z+.015,r*.32,.004,dark,20)
     disk(g,x,y,z+.017,r*.19,.003,polish,12)
   }
   function spring(g,r,count,z,mat) {
@@ -271,6 +273,16 @@ window.createCalibre = function createCalibre(m) {
   ring(track,0,0,.111,.76,.097,.009,blue,128)
   ring(track,0,0,.117,.758,.006,.004,polish)
   ring(track,0,0,.115,.667,.007,.004,polish)
+  ring(track,0,0,.117,.747,.0016,.001,steel,160)
+  ring(track,0,0,.117,.691,.002,.0015,dark,160)
+  ring(track,0,0,.119,.673,.002,.002,steel,160)
+  // Fine stepped minute track with circular lume pips just inside the indices.
+  for(let j=0;j<12;j++) {
+    const pos=point(TAU*j/12,.612)
+    if(j===3)continue
+    disk(track,pos.x,pos.y,.117,.013,.008,polish)
+    disk(track,pos.x,pos.y,.122,.009,.003,lume)
+  }
   for(let i=0;i<60;i++) {
     const idx=group(track,0,0,0,i*TAU/60)
     if(i%5===0) {
@@ -278,7 +290,7 @@ window.createCalibre = function createCalibre(m) {
         const mount=group(idx,0,delta,0)
         const h=i===15?.016:.019
         cut(mount,polygon([[.631,-h*.72],[.737,-h],[.737,h],[.631,h*.72]]),.118,.009,steel,.002,polish)
-        rail(mount,.687,0,.123,.081,.018,.002,lume)
+        rail(mount,.687,0,.124,.085,.021,.002,lume)
       }
     } else rail(idx,.723,0,.117,.024,.005,.002,steel)
     for(const offset of [-.33,.33]) {
@@ -326,10 +338,10 @@ window.createCalibre = function createCalibre(m) {
   disk(sweep,0,0,.002,.029,.002,black)
   disk(sweep,0,0,.003,.015,.001,gold)
   batch(sweep)
-  function tick(seconds,throwAngle=0) {
+  function tick(seconds,throwAngle=0,wound=0) {
     const t=seconds
-    hour.rotation.z=Math.PI/2-TAU*(10+9/60+t/3600)/12
-    minute.rotation.z=Math.PI/2-TAU*(9+t/60)/60
+    hour.rotation.z=Math.PI/2-TAU*(10+9/60+(t+wound)/3600)/12
+    minute.rotation.z=Math.PI/2-TAU*(9+(t+wound)/60)/60
     sweep.rotation.z=Math.PI/2-TAU*(35+t)/60
     wheel.rotation.z=2.75*Math.sin(t*TAU*3)
     rotor.rotation.z=.56*Math.sin(.85*t)+.16*Math.sin(1.65*t)-.24+throwAngle

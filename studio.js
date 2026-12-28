@@ -64,7 +64,13 @@ window.createStudio = function(canvas) {
     let light=.025+.13*Math.max(0,ray.y)
     for (const {n,u,v,w,h,l} of boxes){
       const d=n.dot(ray), a=u.dot(ray), b=v.dot(ray)
-      if(d>0 && Math.abs(a)<w*d && Math.abs(b)<h*d)light+=l*(.67+.33*a/(w*d))
+      if(d>0){
+        const x=a/(w*d), y=b/(h*d)
+        // Feather the softbox borders and leave a narrow dark strip at the edge.
+        const side=Math.max(Math.abs(x),Math.abs(y))
+        const feather=Math.max(0,Math.min(1,(1-side)*14))
+        light+=l*feather*(.62+.35*x)+l*.46*Math.exp(-Math.pow((side-1.14)*58,2))
+      }
     }
     const offset=(y*512+x)*4
     const tint=ray.x*.055
@@ -80,9 +86,9 @@ window.createStudio = function(canvas) {
   scene.add(key)
   const plate=new Uint8Array(512*512*4)
   for(let i=0;i<512;i++){
-    const line=Math.random()*45
+    const line=Math.random()*54
     for(let j=0;j<512;j++){
-      const v=202+line+Math.random()*8
+      const v=181+line+Math.random()*20
       plate.set([v,v,v,255],(512*j+i)*4)
     }
   }
@@ -96,33 +102,67 @@ window.createStudio = function(canvas) {
     return new T.MeshStandardMaterial({color,roughness,metalness,side:T.DoubleSide,...opts})
   }
   const m={
-    steel:metal(0xc7cbd2,.32), polish:metal(0xf4f4f3,.135),
-    brush:metal(0xe2e1df,.38,.87,{map:lines,bumpMap:lines,bumpScale:.0015}),
-    dark:metal(0x505258,.3), black:metal(0x1d2027,.32,.66),
-    gold:metal(0xf4b475,.245,.85), blue:metal(0x182d52,.27,.68),
-    glass:metal(0xacc6db,.16,.35,{opacity:.057,transparent:true,depthWrite:false,side:T.FrontSide}),
-    ruby:metal(0xb10e43,.16,.28), lume:metal(0xf8f4dd,.43,.06)
+    steel:metal(0xbac1ce,.27), polish:metal(0xf5f5f8,.115),
+    brush:metal(0xdeE0e3,.32,.91,{map:lines,bumpMap:lines,bumpScale:.0015}),
+    dark:metal(0x474853,.33), black:metal(0x1d2027,.32,.66),
+    gold:metal(0xe7a675,.25,.88), blue:metal(0x182d52,.27,.68),
+    glass:new T.ShaderMaterial({
+      transparent:true,depthWrite:false,side:T.FrontSide,
+      uniforms:{angle:{value:0},lift:{value:0},shade:{value:1}},
+      vertexShader:`
+        varying vec2 face;
+        varying vec3 n;
+        void main(){
+          face=uv*2.-1.;
+          n=normalize(normalMatrix*normal);
+          gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+        }`,
+      fragmentShader:`
+        varying vec2 face;
+        varying vec3 n;
+        uniform float angle,lift,shade;
+        void main(){
+          float r=length(face);
+          float f=pow(1.-abs(n.z),3.);
+          float panel=dot(face,vec2(.54,.83))+dot(n.xy,vec2(1.1,1.5))+.25*sin(angle);
+          float edge=smoothstep(.91,1.,r);
+          float band=exp(-pow(abs(panel-.53)*3.4,2.));
+          float reflection=band*(.04+f*.14)+.09*exp(-abs(panel-.73)*45.);
+          float highlight=pow(abs(dot(normalize(face+vec2(.0002)),vec2(.62,.78))),5.);
+          float alpha=.013+reflection+f*.34+edge*(.04+highlight*.36)+lift*.09;
+          gl_FragColor=vec4(vec3(.55,.7,.91)*shade,min(.68,alpha));
+        }`
+    }),
+    ruby:metal(0x9a053b,.135,.52), lume:metal(0xf8f4dd,.43,.06)
   }
   const outer={...m}
   for(const k of ['steel','polish','brush'])outer[k]=m[k].clone()
-  const {body,bracelet,glass,bezel,rear,fasteners}=createCase(outer)
+  const {body,bracelet,glass,bezel,rear,fasteners,crown}=createCase(outer)
   const {movement,dial,tick}=createCalibre(m)
   rig.add(body,bracelet,glass,bezel,rear,movement,dial)
-  const sweepLight={value:0}
+  const sweepLight={value:0},bounce={value:1}
+  const bearing=new T.Vector3()
+  const threaded=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),Math.PI/2)
+  const colors=[0x69ffca,0x60d3ff,0xffab42].map(c=>new T.Color(c))
+  const glow=new T.Color()
+  const spinAxis=new T.Vector3(0,0,1)
   // Bring out the satin reflections without clipping the edges of the bridges.
   for(const mat of new Set([...Object.values(m),...Object.values(outer)])){
     if(mat===m.glass || mat===m.lume)continue
     mat.onBeforeCompile=shader=>{
       shader.uniforms.sweepLight=sweepLight
-      shader.fragmentShader='uniform float sweepLight;\n'+shader.fragmentShader
+      shader.uniforms.bounce=bounce
+      shader.fragmentShader='uniform float sweepLight,bounce;\n'+shader.fragmentShader
       shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>', `
-        float xy = -vViewPosition.x + .39*vViewPosition.y;
-        float reflection = exp(-pow(abs(xy-sweepLight)*5.7,2.));
-        float rolloff = .66 + .28 * sin(4.25*xy + .3) + reflection * .45;
-        outgoingLight += vec3(.18,.20,.24) * reflection * (.14+abs(normal.y)*.86);
-        outgoingLight *= 1.0 + .065 * sin(210.*xy+sin(332.*vViewPosition.x));
-        float peak = max(outgoingLight.r, max(outgoingLight.g,outgoingLight.b));
-        outgoingLight *= rolloff / (1. + rolloff * peak * .56);
+        // Satin grain is anchored to the surface. Highlights move with its normal.
+        vec3 p=-vViewPosition;
+        float lane=p.x+.39*p.y+normal.x*.32;
+        float strip=exp(-pow(abs(lane-sweepLight)*6.,2.));
+        float satin=.66+.28*sin(4.5*lane+.6)+strip*.42;
+        float grazing=pow(1.-abs(normal.z),4.);
+        outgoingLight+=bounce*(vec3(.11,.14,.18)*strip*(.16+abs(normal.y)*.86)+grazing*.12);
+        float peak=max(outgoingLight.r,max(outgoingLight.g,outgoingLight.b));
+        outgoingLight*=satin/(1.+satin*peak*.49);
         #include <opaque_fragment>
       `)
     }
@@ -131,7 +171,7 @@ window.createStudio = function(canvas) {
 
   // Capture colour and depth together. The drafting shader traces edges on the
   // same model, so even a spinning wheel lines up exactly across the divider.
-  const target=new T.WebGLRenderTarget(1,1,{samples:Math.min(innerWidth < 800 ? 2:4,renderer.capabilities.maxSamples),depthTexture:new T.DepthTexture(1,1)})
+  const target=new T.WebGLRenderTarget(1,1,{samples:Math.min(2,renderer.capabilities.maxSamples),depthTexture:new T.DepthTexture(1,1)})
   const pass=new T.Scene(), flat=new T.OrthographicCamera(-1,1,1,-1,0,1)
   const uniforms={frame:{value:target.texture},depth:{value:target.depthTexture},
     pixel:{value:new T.Vector2()},cut:{value:.68},night:{value:0},draft:{value:1}}
@@ -153,14 +193,25 @@ window.createStudio = function(canvas) {
       float l=lum(st);
       float z=texture2D(depth,st).r;
       float edge=0., ao=0.;
-      for(int i=0;i<4;i++) {
-        vec2 delta=vec2(cos(float(i)*1.5708),sin(float(i)*1.5708))*pixel;
-        float dz=texture2D(depth,st+delta).r-z;
-        edge=max(edge,abs(dz)*260.+abs(l-lum(st+delta))*3.7);
-        float occ=z-texture2D(depth,st+delta*4.).r;
-        ao+=smoothstep(.00015,.0012,occ)*(1.-smoothstep(.004,.035,occ));
+      // Contact shadow at three radii, using the orthographic depth buffer.
+      // Ignore distant geometry as components separate in the exploded view.
+      for(int i=0;i<8;i++) {
+        float theta=float(i)*2.39996;
+        vec2 direction=vec2(cos(theta),sin(theta));
+        float radius=2.+float(i)*1.55;
+        vec2 sampleAt=st+direction*pixel*radius;
+        float dz=z-texture2D(depth,sampleAt).r;
+        float shade=smoothstep(.00002,.00064,dz)*(1.-smoothstep(.006,.023,dz));
+        ao+=shade*(1.-.43*dot(direction,vec2(.62,-.78)));
       }
-      col=pow(col,vec3(1.15))*(1.-.17*ao);
+      col=pow(max(col,vec3(.0)),vec3(1.08))*exp(-.151*ao);
+      if(st.x<cut && draft>.0){
+        for(int i=0;i<4;i++){
+          vec2 delta=vec2(cos(float(i)*1.5708),sin(float(i)*1.5708))*pixel;
+          float dz=texture2D(depth,st+delta).r-z;
+          edge=max(edge,abs(dz)*260.+abs(l-lum(st+delta))*3.7);
+        }
+      }
       if(st.x<cut && draft>.0) {
         float hatch=sin((gl_FragCoord.x+gl_FragCoord.y)*.96);
         float ink=.06+(.12+.105*hatch)*(1.-l)+smoothstep(.13,1.,edge)*.84;
@@ -168,11 +219,12 @@ window.createStudio = function(canvas) {
       }
       if(night>.0){
         vec3 glow=vec3(0.);
-        for(int j=0;j<10;j++){
+        for(int j=0;j<16;j++){
           vec2 dir=vec2(cos(float(j)*2.4),sin(float(j)*2.4));
-          glow+=texture2D(frame,st+dir*pixel*(2.+float(j)*1.2)).rgb;
+          vec3 v=texture2D(frame,st+dir*pixel*(2.+float(j)*1.36)).rgb;
+          glow+=v*smoothstep(.27,.75,max(max(v.r,v.g),v.b));
         }
-        col+=night*glow*.061;
+        col+=night*glow*.089;
       }
       gl_FragColor=vec4(col,c.a);
       #include <colorspace_fragment>
@@ -182,18 +234,21 @@ window.createStudio = function(canvas) {
   function resize(){
     width=canvas.clientWidth
     height=canvas.clientHeight
-    renderer.setPixelRatio(Math.min(devicePixelRatio,2,Math.sqrt((innerWidth < 800 ? 1450000:2600000)/(width*height))))
+    renderer.setPixelRatio(Math.min(devicePixelRatio,1.8,Math.sqrt((innerWidth < 800 ? 1120000:2050000)/(width*height))))
     renderer.setSize(width,height,false)
     target.setSize(canvas.width,canvas.height)
     uniforms.pixel.value.set(1/canvas.width,1/canvas.height)
   }
-  function draw({x,y,r,rx,ry,rz,open,isolate,night,cut,draft,time,finish,backs,zoom,flash,spin,release}){
-    tick(time,spin)
+  function draw({x,y,r,rx,ry,rz,open,isolate,night,cut,draft,time,finish,backs,zoom,flash,spin,release,vision,detail,wound,winding,hue}){
+    tick(time,spin,wound)
+    crown.position.x=.938+.051*winding
+    crown.quaternion.copy(threaded)
+    crown.rotateOnAxis(spinAxis,.065+wound*Math.PI/300+detail*.13*Math.sin(time*.79))
     rig.rotation.set(rx,ry,rz,'YXZ')
     // Track the moving balance in local coordinates through the macro shot.
-    const centre=new T.Vector3(-.312,-.283,.028).applyQuaternion(rig.quaternion)
-    x-=r*centre.x*zoom
-    y+=r*centre.y*zoom
+    const centre=bearing.set(-.312*zoom+1.076*detail,-.283*zoom,.028*zoom-.014*detail).applyQuaternion(rig.quaternion)
+    x-=r*centre.x
+    y+=r*centre.y
     camera.left=-x/r;camera.right=(width-x)/r
     camera.top=y/r;camera.bottom=(y-height)/r
     camera.updateProjectionMatrix()
@@ -216,17 +271,21 @@ window.createStudio = function(canvas) {
       cap.position.z=.226+p*(.92+.075*Math.cos(i*1.7))
     })
     bezel.rotation.z=.065*open
-    m.glass.opacity=.038+open*.115
+    m.glass.uniforms.angle.value=time*.71
+    m.glass.uniforms.lift.value=open
+    m.glass.uniforms.shade.value=1-night*.89
     const shade=finish
     for(const [i,k] of ['steel','polish','brush'].entries()){
       outer[k].color.copy(finishes[0][i]).lerp(finishes[1][i],Math.min(shade,1)).lerp(finishes[2][i],Math.max(0,shade-1))
       outer[k].color.lerp(finishes[2][i],night)
     }
-    scene.environmentIntensity=1.04-night*.835
-    scene.environmentRotation.y=.12+.21*Math.sin(time*.61)+ry*.32
+    bounce.value=1-night*.94
+    scene.environmentIntensity=1.09-night*(.88+.168*vision)
+    scene.environmentRotation.y=.18+.19*Math.sin(time*.61)+ry*.34
     sweepLight.value=flash
-    key.intensity=1.85-night*1.42
-    m.lume.emissive.setRGB(.22*night,.98*night,.76*night)
+    key.intensity=1.87-night*(1.48+.34*vision)
+    glow.copy(colors[hue])
+    m.lume.emissive.copy(glow).multiplyScalar(night*(.96+.14*vision))
     uniforms.cut.value=cut/width
     uniforms.draft.value=draft
     uniforms.night.value=night

@@ -132,23 +132,37 @@ window.createCase = function createCase(m) {
     [.797,.106,dark],[.797,.076,steel],[oct(.888),.079,black]
   ])
   // Winding stem, grip and recessed signet.
-  const crown=group(body,.938,0,-.014)
+  const crown=group(new T.Group(),.938,0,-.014)
   crown.rotation.y=pi/2
   const flutes = scale=>(x,y,z)=>{
     const theta = Math.atan2(y,x)
-    const r = scale*(.128+.006*Math.cos(28*theta))
+    const r = scale*(.128+.0085*Math.cos(32*theta))
     return [x*r,y*r,z]
   }
-  profile(crown,circle(112),[
-    [.109,-.017],[.124,.01,dark],[.124,.024,polish],[.100,.034,black],
-    [.102,.045,steel],[.119,.053,polish],[flutes(1),.069,polish],
-    [flutes(1),.178,brush],[.119,.196,polish],[.104,.205,steel],
-    [.088,.205,brush],[.081,.198,polish],[0,.198,blue]
+  profile(crown,circle(256),[
+    [.109,-.017],[.124,.01,dark],[.124,.024,polish],[.11,.028,steel],[.1,.034,black],
+    [.102,.045,steel],[.119,.053,polish],[.119,.056,dark],[flutes(.98),.068,polish],[flutes(1),.071,steel],
+    [flutes(1),.172,brush],[flutes(.996),.178,steel],[.119,.191,polish],[.115,.196,steel],[.11,.198,dark],[.104,.205,polish],
+    [.088,.205,brush],[.081,.198,polish],[.079,.196,black],[.076,.197,polish],[.074,.199,blue],[0,.202,blue]
   ])
-  for(let j=0;j<8;j++){
-    const a=j*pi/4
-    const ray=mesh(crown,new T.BoxGeometry(.009,j%2?.035:.054,.005),polish,.033*Math.sin(a),.033*Math.cos(a),.200)
-    ray.rotation.z=-a
+  // A small applied steel monogram on the domed enamel end cap.
+  for(const points of [
+    [[-.056,-.04], [0,.056], [.056,-.04],[.035,-.04],[0,.019],[-.035,-.04]],
+    [[-.019,-.04],[0,-.006],[.019,-.04]]]){
+    const shape=new T.Shape(points.map(([x,y])=>new T.Vector2(x,y)))
+    const logo=new T.ExtrudeGeometry(shape,{depth:.003,bevelEnabled:true,bevelSize:.0015,bevelThickness:.0015,bevelSegments:2})
+    mesh(crown,logo,polish,0,0,.201)
+  }
+  for(let j=0;j<32;j++){
+    const a=j*tau/32
+    const marker=mesh(crown,new T.BoxGeometry(.0025,.008,.001),dark,.096*Math.sin(a),.096*Math.cos(a),.205)
+    marker.rotation.z=-a
+  }
+  const stem=mesh(body,new T.CylinderGeometry(.052,.052,.15,32),polish,1.003,0,-.014)
+  stem.rotation.z=pi/2
+  for(let i=0;i<6;i++){
+    const ridge=mesh(body,new T.TorusGeometry(.052,.004,6,32),dark,.975+i*.012,0,-.014)
+    ridge.rotation.y=pi/2
   }
   profile(rear,dial,[
     [.897,-.130],[.906,-.143,dark],[.906,-.156,steel],
@@ -271,5 +285,7 @@ window.createCase = function createCase(m) {
     window.batch(part)
   }
   fasteners.forEach(cap=>{window.batch(cap);bezel.add(cap)})
-  return {...assembly,fasteners}
+  window.batch(crown)
+  body.add(crown)
+  return {...assembly,fasteners,crown}
 }

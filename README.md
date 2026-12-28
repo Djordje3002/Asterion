@@ -2,7 +2,7 @@
 
 **[Open the interactive atelier](https://djordje3002.github.io/Asterion/)**
 
-Arc One is a fictional skeleton wristwatch, modelled in code. Slide from the drafting table into a polished case, separate its layers and turn the working movement over. A single 3D model carries the story through eight chapters.
+Arc One is a fictional skeleton wristwatch, modelled in code. Slide from the drafting table into a polished case, separate its layers and turn the working movement over. A single 3D model carries the story through ten chapters.
 
 **Play tour** runs a continuous guided sequence from the first drawing to the final three finishes. The blueprint sweeps across the turning case and eight threaded fasteners unwind. The camera then follows the balance wheel into the movement, crosses to the reverse as the rotor swings back into place and returns to a luminous dial. Take control at any time with the chapter buttons or by scrolling.
 
@@ -15,9 +15,11 @@ Arc One is a fictional skeleton wristwatch, modelled in code. Slide from the dra
 | Balance | See the 3 Hz balance oscillate in a moving macro shot. |
 | Winding rotor | Rotate the mechanism to see the reverse. |
 | Luminescence | Watch the hands and markers light up. |
+| [Night vision](https://djordje3002.github.io/Asterion/#lume) | Zoom into the dial and switch the glow between mint, ice blue and amber. |
+| [Crown](https://djordje3002.github.io/Asterion/#crown) | Inspect the fluted winding crown and turn it to advance the hands five minutes. |
 | Finishes | Try steel, rose gold or onyx and drag to inspect the bracelet. |
 
-Scroll, swipe vertically or use the arrow keys. The index opens a chapter list and a pause control. Drag the model to turn it and double-click to reset the viewing angle. With reduced motion enabled the site skips the tour and cuts directly between chapters.
+A critically damped spring smooths changes in scroll speed. Scroll, swipe vertically or use the arrow keys. The index opens a chapter list and a pause control. Drag the model to turn it and double-click to reset the viewing angle. With reduced motion enabled the site skips the tour and cuts directly between chapters.
 
 ## Engineering
 
