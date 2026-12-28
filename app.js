@@ -6,13 +6,13 @@ const dialog=$('dialog'), action=$('#action'), reduced=matchMedia('(prefers-redu
 const anchors=all('.anchors div'), swatches=all('.metals button'), pi=Math.PI
 const chapters=[
   // name, line one, line two, eyebrow, action, paper, ink, accent, size, orientation XYZ
-  ['Blueprint','Arc','One','Openworked automatic','Explore the watch','f4f4ef','0d172f','1646c1',.297,.04,-.09,-.14],
+  ['Blueprint','Arc','One','Openworked automatic','Explore the watch','f4f4ef','0d172f','1646c1',.291,.012,-.09,-.14],
   ['Openwork','Open','Heart','The balance wheel','Separate the case','153fb4','ffffff','cfddff',.634,-.09,-.12,.15],
   ['Assembly','In','Layers','Exploded assembly','Isolate movement','e2e6eb','0b132b','1742b5',.281,-.38,1.03,-.18],
   ['Calibre','Cal.','A01','Automatic movement','Turn it over','1039aa','ffffff','cadcff',.525,.05,.02,.04],
-  ['Winding rotor','Self','Winding','Oscillating weight','Switch off lights','f3efe5','18191c','a55728',.54,.14,pi+.21,-.22],
-  ['Luminescence','After','Dark','Luminous inlays','Change finish','090f1c','ffffff','71ffda',.30,-.09,2*pi+.38,.16],
-  ['Finishes','Your','Arc','Choose a finish','Replay','e7e6e1','111a2e','1847b9',.298,-.08,2*pi-.48,-.23]
+  ['Winding rotor','Self','Winding','Oscillating weight','Switch off lights','f3efe5','18191c','a55728',.524,.33,pi+.33,-.22],
+  ['Luminescence','After','Dark','Luminous inlays','Change finish','090f1c','ffffff','71ffda',.279,-.05,2*pi+.38,.16],
+  ['Finishes','Your','Arc','Choose a finish','Replay','e7e6e1','111a2e','1847b9',.276,-.035,2*pi-.48,-.23]
 ]
 const clamp=(n,a=0,b=1)=>Math.max(a,Math.min(n,b))
 const ease=n=>{const t=clamp(n);return t*t*(3-2*t)}
@@ -47,7 +47,7 @@ for(let i=0;i<7;i++){
 const stops=all('.progress button'), entries=all('#chapters button')
 $('#index').onclick=()=>dialog.showModal()
 $('.top button').onclick=()=>dialog.close()
-dialog.onclick=e=>{if(e.target===dialog && !dialog.matches(':hover'))dialog.close()}
+dialog.onclick=e=>{const b=dialog.getBoundingClientRect();if(e.target===dialog&&(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom))dialog.close()}
 const pauseButton=$('#pause')
 function setPause(val){
   paused=val
@@ -153,6 +153,7 @@ function render(now){
   frame=0
   const dt=Math.min(.08,(now-last)/1000);last=now
   const target=clamp(scrollY/step,0,6)
+  if(destination===target)destination=null
   const smoothing=1-Math.exp(-dt*10)
   if(!paused)time+=dt
   pose=reduced.matches?Math.round(target):lerp(pose,target,smoothing)
@@ -170,9 +171,15 @@ function render(now){
   const draft=1-ease(pose*1.8)
   const hero=1-ease(pose)
   const large=ease(pose)*(1-ease(pose-1))
-  const x=w*(narrow?.5:.692+large*.051)
-  const y=h*(narrow?.65+large*.128:.5)
-  const size=narrow?Math.min(.635*h,1.24*w):Math.min(h,w*(.72-.218*large))
+  const explosion=ease(pose-1)*(1-ease(pose-2))
+  const finale=ease(pose-5), bare=ease(pose-2)*(1-ease(pose-4))
+  const x=w*(narrow ? .5-.102*finale+.072*night : .692+large*.051-.043*finale+.026*night)
+  const y=h*(narrow ? .634+large*.043 : .5)
+  const size=narrow
+    ? Math.min(h*(.628-.15*large),w*(1.17-.29*explosion-.12*bare-.115*finale))
+    : Math.min(h,w*(.71-.207*large-.215*explosion-.115*bare-.105*finale))
+  canvas.style.maskImage=narrow?'linear-gradient(to bottom,transparent '+(26*large)+'%,black '+(36*large)+'%)':'none'
+  $('.hint').style.opacity=1-large
   const r=size*mix(8)
   const span=Math.min(size*.75,w*.88)
   const cut=x+(input.valueAsNumber/100-.5)*span
@@ -191,7 +198,7 @@ function render(now){
   const tilt=identity?.5:1
   studio.draw({x,y,r,rx:mix(9)+pitch+lookY*tilt,ry:mix(10)+yaw+lookX*tilt+.042*Math.sin(time*.76),
     rz:mix(11)+.027*Math.sin(time*.55),open,isolate,night,cut,draft,time,finish:tint*ease(pose-5)})
-  if(!paused||Math.abs(target-pose)>.001&&!reduced.matches||finish!==tint)request()
+  if(!paused||(!reduced.matches&&Math.abs(target-pose)>.001)||finish!==tint)request()
 }
 try{
   studio=createStudio(canvas)
@@ -204,4 +211,3 @@ try{
   handle.hidden=true
 }
 })()
-

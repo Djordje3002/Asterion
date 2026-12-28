@@ -38,7 +38,7 @@ nav button:hover:after,nav button[aria-current]:after{scale:1}
 #copy button{pointer-events:auto}
 .eyebrow{gap:1em;letter-spacing:.11em}
 .eyebrow b{width:8px;height:8px;background:var(--accent)}
-h1{font:400 min(13.4vw,23.5dvh)/.99 Anton,Impact,sans-serif;text-transform:uppercase;letter-spacing:-.042em;margin:.175em 0 .215em -.018em}
+h1{font:400 min(13.4vw,23.5dvh)/.99 Anton,Impact,sans-serif;text-transform:uppercase;letter-spacing:-.015em;margin:.175em 0 .215em -.018em}
 h1 span{display:block;width:max-content;transform-origin:left center}
 h1 span+span{color:var(--accent)}
 .solid{background:var(--ink);color:var(--bg);padding:1em 1.23em;gap:2.5em;font-size:clamp(13px,1.05vw,18px);font-weight:750;transition:background .3s}
@@ -90,7 +90,7 @@ h1{font-size:min(15.4vw,8.85dvh);margin:.24em 0;line-height:1.02;display:flex;ga
 .metals button{width:27px;height:27px}
 #handle span{width:32px;height:32px}
 #handle input::-webkit-slider-thumb{height:51dvh}
-.hint{bottom:2.5%;right:1%;font-size:9px}
+.hint{bottom:2.9%;right:1%;font-size:9px}
 .hint span{font-size:15px}
 .fig{gap:6px}.fig span,.fig i{display:none}
 .progress{gap:3px;left:46%}.progress button{width:4vw}
@@ -106,4 +106,3 @@ h1{font-size:min(15.4vw,8.85dvh);margin:.24em 0;line-height:1.02;display:flex;ga
 #stage{min-height:0}
 #handle span svg{pointer-events:none}
 #handle input:focus-visible{outline-offset:1px}
-

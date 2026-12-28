@@ -108,6 +108,18 @@ window.createStudio = function(canvas) {
   const {body,bracelet,glass,bezel,rear}=createCase(outer)
   const {movement,dial,tick}=createCalibre(m)
   rig.add(body,bracelet,glass,bezel,rear,movement,dial)
+  // Bring out the satin reflections without clipping the edges of the bridges.
+  for(const mat of new Set([...Object.values(m),...Object.values(outer)])){
+    if(mat===m.glass || mat===m.lume)continue
+    mat.onBeforeCompile=shader=>{
+      shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>', `
+        float rolloff = .63 + .24 * sin(-3.5*vViewPosition.x + 1.45*vViewPosition.y + .3);
+        float peak = max(outgoingLight.r, max(outgoingLight.g,outgoingLight.b));
+        outgoingLight *= rolloff / (1. + rolloff * peak * .67);
+        #include <opaque_fragment>
+      `)
+    }
+  }
   const finishes=[[0xc7cbd2,0xf4f4f3,0xe2e1df],[0xe29873,0xffccb1,0xffbb91],[0x272832,0x757984,0x363846]].map(p=>p.map(c=>new T.Color(c)))
 
   // Capture colour and depth together. The drafting shader traces edges on the
@@ -141,7 +153,7 @@ window.createStudio = function(canvas) {
         float occ=z-texture2D(depth,st+delta*4.).r;
         ao+=smoothstep(.00015,.0012,occ)*(1.-smoothstep(.004,.035,occ));
       }
-      col=pow(col,vec3(1.06))*(1.-.126*ao);
+      col=pow(col,vec3(1.135))*(1.-.17*ao);
       if(st.x<cut && draft>.0) {
         float hatch=sin((gl_FragCoord.x+gl_FragCoord.y)*.96);
         float ink=.06+(.12+.105*hatch)*(1.-l)+smoothstep(.13,1.,edge)*.84;
@@ -185,9 +197,9 @@ window.createStudio = function(canvas) {
       outer[k].color.copy(finishes[0][i]).lerp(finishes[1][i],Math.min(shade,1)).lerp(finishes[2][i],Math.max(0,shade-1))
       outer[k].color.lerp(finishes[2][i],night)
     }
-    scene.environmentIntensity=1-night*.875
+    scene.environmentIntensity=1.04-night*.82
     scene.environmentRotation.y=.1+.08*Math.sin(time*.45)+ry*.22
-    key.intensity=2.4-night*2.15
+    key.intensity=1.85-night*1.42
     m.lume.emissive.setRGB(.22*night,.98*night,.76*night)
     uniforms.cut.value=cut/width
     uniforms.draft.value=draft
@@ -200,4 +212,3 @@ window.createStudio = function(canvas) {
   resize()
   return {resize,draw}
 }
-
