@@ -26,6 +26,10 @@ Scroll, swipe vertically or use the arrow keys. The index opens a chapter list a
 - [studio.js](studio.js) batches rigid pieces by material and lights them with a generated HDR environment. A depth and colour shader draws the blueprint from the same geometry.
 - [app.js](app.js) coordinates the camera, controls, lighting and chapter transitions.
 
+## Verification
+
+Run `node --test assembly.test.cjs` from the project directory to check the eight fastener pivots, mesh coordinates and animation transforms without a browser. No additional modules are required.
+
 ## Run
 
 Clone the repository and open `index.html` in a WebGL 2 browser, or serve the directory with `python3 -m http.server 8080`. No package installation or build step is required. GitHub Pages serves the root of `main`.
