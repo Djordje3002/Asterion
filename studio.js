@@ -145,6 +145,7 @@ window.createStudio = function(canvas) {
   const threaded=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),Math.PI/2)
   const colors=[0x69ffca,0x60d3ff,0xffab42].map(c=>new T.Color(c))
   const glow=new T.Color()
+  let glowTime=0
   const spinAxis=new T.Vector3(0,0,1)
   // Bring out the satin reflections without clipping the edges of the bridges.
   for(const mat of new Set([...Object.values(m),...Object.values(outer)])){
@@ -173,14 +174,53 @@ window.createStudio = function(canvas) {
   // same model, so even a spinning wheel lines up exactly across the divider.
   const target=new T.WebGLRenderTarget(1,1,{samples:Math.min(2,renderer.capabilities.maxSamples),depthTexture:new T.DepthTexture(1,1)})
   const pass=new T.Scene(), flat=new T.OrthographicCamera(-1,1,1,-1,0,1)
-  const uniforms={frame:{value:target.texture},depth:{value:target.depthTexture},
+  // Isolate the luminous material before filtering. Two separable blurs keep
+  // the hands sharp while allowing their light to spill onto the movement.
+  const bloomTarget=()=>new T.WebGLRenderTarget(1,1,{depthBuffer:false})
+  const bright=bloomTarget(),horizontal=bloomTarget(),halo=bloomTarget()
+  const quad=new T.PlaneGeometry(2,2)
+  const filter=new T.Scene()
+  const blur={source:{value:target.texture},axis:{value:new T.Vector2()},extract:{value:true}}
+  filter.add(new T.Mesh(quad,new T.ShaderMaterial({
+    uniforms:blur,depthTest:false,depthWrite:false,
+    vertexShader:'varying vec2 st; void main(){st=uv;gl_Position=vec4(position.xy,0.,1.);}',
+    fragmentShader:`
+      varying vec2 st;
+      uniform sampler2D source;
+      uniform vec2 axis;
+      uniform bool extract;
+      void main(){
+        vec3 c=texture2D(source,st).rgb;
+        if(extract){
+          c*=smoothstep(.23,.68,max(max(c.r,c.g),c.b));
+        }else{
+          float weight=1.;
+          for(int i=1;i<=7;i++){
+            float k=float(i);
+            float w=exp(-k*k*.064);
+            c+=w*(texture2D(source,st+k*axis).rgb+texture2D(source,st-k*axis).rgb);
+            weight+=2.*w;
+          }
+          c/=weight;
+        }
+        gl_FragColor=vec4(c,1.);
+      }`
+  })))
+  function diffuse(source,destination,x,y,extract=false){
+    blur.source.value=source.texture
+    blur.axis.value.set(x,y)
+    blur.extract.value=extract
+    renderer.setRenderTarget(destination)
+    renderer.render(filter,flat)
+  }
+  const uniforms={bloom:{value:halo.texture},frame:{value:target.texture},depth:{value:target.depthTexture},
     pixel:{value:new T.Vector2()},cut:{value:.68},night:{value:0},draft:{value:1}}
   pass.add(new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
     uniforms, transparent:true, depthTest:false,depthWrite:false,
     vertexShader:'varying vec2 st; void main(){st=uv;gl_Position=vec4(position.xy,0.,1.);}',
     fragmentShader:`
     varying vec2 st;
-    uniform sampler2D frame,depth;
+    uniform sampler2D frame,depth,bloom;
     uniform float cut,night,draft;
     uniform vec2 pixel;
     float lum(vec2 p) {
@@ -217,15 +257,7 @@ window.createStudio = function(canvas) {
         float ink=.06+(.12+.105*hatch)*(1.-l)+smoothstep(.13,1.,edge)*.84;
         col=mix(col,mix(vec3(.96,.972,1.),vec3(.006,.043,.33),ink),draft);
       }
-      if(night>.0){
-        vec3 glow=vec3(0.);
-        for(int j=0;j<16;j++){
-          vec2 dir=vec2(cos(float(j)*2.4),sin(float(j)*2.4));
-          vec3 v=texture2D(frame,st+dir*pixel*(2.+float(j)*1.36)).rgb;
-          glow+=v*smoothstep(.27,.75,max(max(v.r,v.g),v.b));
-        }
-        col+=night*glow*.089;
-      }
+      if(night>.0)col+=texture2D(bloom,st).rgb*night*1.2;
       gl_FragColor=vec4(col,c.a);
       #include <colorspace_fragment>
     }`
@@ -237,6 +269,10 @@ window.createStudio = function(canvas) {
     renderer.setPixelRatio(Math.min(devicePixelRatio,1.8,Math.sqrt((innerWidth < 800 ? 1120000:2050000)/(width*height))))
     renderer.setSize(width,height,false)
     target.setSize(canvas.width,canvas.height)
+    const halfW=Math.ceil(canvas.width/2),halfH=Math.ceil(canvas.height/2)
+    bright.setSize(halfW,halfH)
+    horizontal.setSize(halfW,halfH)
+    halo.setSize(halfW,halfH)
     uniforms.pixel.value.set(1/canvas.width,1/canvas.height)
   }
   function draw({x,y,r,rx,ry,rz,open,isolate,night,cut,draft,time,finish,backs,zoom,flash,spin,release,vision,detail,wound,winding,hue}){
@@ -284,13 +320,21 @@ window.createStudio = function(canvas) {
     scene.environmentRotation.y=.18+.19*Math.sin(time*.61)+ry*.34
     sweepLight.value=flash
     key.intensity=1.87-night*(1.48+.34*vision)
-    glow.copy(colors[hue])
+    if(night<.01||time===glowTime)glow.copy(colors[hue])
+    else glow.lerp(colors[hue],1-Math.exp(-12*Math.max(0,time-glowTime)))
+    glowTime=time
     m.lume.emissive.copy(glow).multiplyScalar(night*(.96+.14*vision))
     uniforms.cut.value=cut/width
     uniforms.draft.value=draft
     uniforms.night.value=night
     renderer.setRenderTarget(target)
     renderer.render(scene,camera)
+    if(night>0){
+      const spread=Math.max(1,Math.min(2.5,Math.min(canvas.width,canvas.height)/790))
+      diffuse(target,bright,0,0,true)
+      diffuse(bright,horizontal,spread/bright.width,0)
+      diffuse(horizontal,halo,0,spread/bright.height)
+    }
     renderer.setRenderTarget(null)
     renderer.render(pass,flat)
   }

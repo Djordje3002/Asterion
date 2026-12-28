@@ -163,7 +163,7 @@ function display(i){
   canvas.setAttribute('aria-label','Arc One — '+name)
   titleCurrent(stops,i)
   titleCurrent(entries,i)
-  titleCurrent(all('nav button'),i<2?0:i<7?1:2)
+  titleCurrent(all('nav button'),i<2?0:i<lastScene?1:2)
   fit()
   if(!reduced.matches){
     for(const [j,el] of all('.eyebrow,h1 span,#action,.metals,.lumens,#wind,.fig').entries()){
